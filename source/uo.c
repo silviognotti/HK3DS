@@ -1230,18 +1230,22 @@ bool uo_load_room(const char *room) {
 #define MAX_TBOX 128
 static float tbox[MAX_TBOX][4]; static UObj *tboxOwner[MAX_TBOX]; static int ntbox;
 static bool tboxSoft[MAX_TBOX];        // Soft Terrain (layer 25): blocks the Knight only (bone and Deepnest battle gates,
-                                       // the Ancestral Mound's Bone Gate, the Failed Champion's terrain block)
+                                       // the Ancestral Mound's Bone Gate, the Failed Champion's terrain block); so do
+                                       // solid colliders on Hero Detector (13): the shade gates' "solid", the Husk Guards'
+                                       // "Hero Solid", the Dream Fall Catcher's floor (the Player layer collides with 13)
+static bool tboxHero[MAX_TBOX];        // layer 13: only the Knight's own movement and contact checks see it (uo_hero_query)
+bool uo_hero_query;
 static UObj *terrainIgnore;
-#define TBOX_SKIP(i) (tboxOwner[i] == terrainIgnore || (tboxSoft[i] && terrainIgnore))   /* terrainIgnore set: an enemy body is moving */
+#define TBOX_SKIP(i) (tboxOwner[i] == terrainIgnore || (tboxSoft[i] && terrainIgnore) || (tboxHero[i] && !uo_hero_query))   /* terrainIgnore set: an enemy body is moving */
 static void refresh_terrain(void) {
     ntbox = 0;
     for (int i = 0; i < nobjs && ntbox < MAX_TBOX; i++) {
         UObj *o = &objs[i];
-        if (!o->used || o->destroyed || o->pseudo || (o->layer != 8 && o->layer != 25) || !uo_active(o)) continue;
+        if (!o->used || o->destroyed || o->pseudo || (o->layer != 8 && o->layer != 25 && o->layer != 13) || !uo_active(o)) continue;
         for (int k = 0; k < o->ncol && ntbox < MAX_TBOX; k++) {
             UCol *c = &o->col[k];
             if (!c->en || c->trig) continue;
-            if (uo_col_aabb(o, c, &tbox[ntbox][0], &tbox[ntbox][1], &tbox[ntbox][2], &tbox[ntbox][3])) { tboxSoft[ntbox] = o->layer == 25; tboxOwner[ntbox++] = o; }
+            if (uo_col_aabb(o, c, &tbox[ntbox][0], &tbox[ntbox][1], &tbox[ntbox][2], &tbox[ntbox][3])) { tboxSoft[ntbox] = o->layer != 8; tboxHero[ntbox] = o->layer == 13; tboxOwner[ntbox++] = o; }
         }
     }
 #ifdef __HOST__

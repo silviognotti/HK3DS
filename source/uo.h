@@ -171,6 +171,7 @@ int uo_count(void);
 // colliders in world space
 bool uo_col_aabb(UObj *o, const UCol *c, float *x0, float *y0, float *x1, float *y1);
 bool uo_col_overlap_box(UObj *o, const UCol *c, float x0, float y0, float x1, float y1);
+extern bool uo_hero_query;     // set while the Knight's own physics runs: Hero Detector (13) solids block only him
 bool uo_body_aabb(UObj *o, float *x0, float *y0, float *x1, float *y1);   // all solid colliders together (the physics body)
 bool uo_first_solid_aabb(UObj *o, float *x0, float *y0, float *x1, float *y1);   // the first solid collider (GetComponent)
 // sprite animator

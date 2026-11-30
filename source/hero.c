@@ -818,7 +818,9 @@ static void hero_footsteps_update(float dt) {
     if (want) { fsSlot = sfx_loop_start(want == 1 ? "hero_walk_footsteps_stone" : "hero_run_footsteps_stone", 0.7f, 1.0f); if (fsSlot >= 0) fsKind = want; }
 }
 
-void hero_update(float dt, const HeroInput *in) {
+static void hero_update_(float dt, const HeroInput *in);
+void hero_update(float dt, const HeroInput *in) { uo_hero_query = true; hero_update_(dt, in); uo_hero_query = false; }
+static void hero_update_(float dt, const HeroInput *in) {
     P.in = *in;
     P.timeSinceLevelLoad += dt;
     if (P.drainMP) {                    // HeroController.Update: focus soul drain (StartMPDrain / StopMPDrain)
@@ -1024,7 +1026,9 @@ static void physics_step(void) {
     P.contacts = cur;
 }
 
-void hero_fixed(void) {
+static void hero_fixed_(void);
+void hero_fixed(void) { uo_hero_query = true; hero_fixed_(); uo_hero_query = false; }
+static void hero_fixed_(void) {
 #ifdef __HOST__
     { static int tr = -1; if (tr < 0) tr = getenv("HK_HEROTRACE") != NULL; if (tr) fprintf(stderr, "[hero] x=%.2f y=%.2f vx=%.2f vy=%.2f st=%d g=%.2f sd=%d ctl=%d\n", P.x, P.y, P.vx, P.vy, P.state, P.gravityScale, C->superDashing, P.controlRelinquished); }
     {   // HK_WALLTRACE: in the air, holding toward a wall that is within 0.1: the gap, the contacts and whether the Knight clings
