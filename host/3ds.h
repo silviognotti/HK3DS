@@ -50,7 +50,11 @@ static inline void threadFree(Thread t) { (void)t; }
 typedef enum { NDSP_WBUF_FREE = 0, NDSP_WBUF_QUEUED, NDSP_WBUF_PLAYING, NDSP_WBUF_DONE } ndspWbufStatus;
 typedef struct { union { s16 *data_pcm16; void *data_vaddr; }; u32 nsamples; void *adpcm; u32 offset; bool looping; u8 status; u16 sequence_id; void *next; } ndspWaveBuf;
 enum { NDSP_OUTPUT_STEREO = 1, NDSP_INTERP_LINEAR = 1, NDSP_FORMAT_MONO_PCM16 = 5, NDSP_FORMAT_STEREO_PCM16 = 10 };
+#ifdef HOST_NDSP_OK     // test builds of the sound effect cache (-DHOST_NDSP_OK): the DSP calls are stubs that do nothing
+static inline Result ndspInit(void) { return 0; }
+#else
 static inline Result ndspInit(void) { return -1; }
+#endif
 static inline void ndspExit(void) {}
 static inline void ndspSetOutputMode(int m) { (void)m; }
 static inline void ndspSetCallback(void (*cb)(void *), void *d) { (void)cb; (void)d; }

@@ -98,13 +98,21 @@ u64 osGetTime(void) { static double fps = 0, t = 0; static long lastF = 0; stati
     return (u64)t; }
 u64 svcGetSystemTick(void) { return (u64)(frameNo * 268111856.0 / 60.0); }
 Result svcGetThreadPriority(s32 *o, Handle h) { (void)h; *o = 0x30; return 0; }
-void *linearAlloc(size_t n) { return calloc(1, n); }
+void *linearAlloc(size_t n) {     // HK_LINMAX=<bytes>: refuse bigger blocks, like a full Old 3DS (tests the fallbacks)
+    static long cap = -1; if (cap < 0) { const char *e = getenv("HK_LINMAX"); cap = e ? atol(e) : 0; }
+    if (cap > 0 && (long)n > cap) return NULL;
+    return calloc(1, n);
+}
 void linearFree(void *p) { free(p); }
 Result GSPGPU_FlushDataCache(const void *p, u32 n) { (void)p; (void)n; return 0; }
 Result DSP_FlushDataCache(const void *p, u32 n) { (void)p; (void)n; return 0; }
 
 static int bpp_of(GPU_TEXCOLOR f) { return f == GPU_RGBA8 ? 4 : f == GPU_RGB8 ? 3 : f == GPU_A8 ? 1 : 2; }
+int host_rooms_entered;
 bool C3D_TexInit(C3D_Tex *t, u16 w, u16 h, GPU_TEXCOLOR f) {
+    { static long cap = -1; if (cap < 0) { const char *e = getenv("HK_TEXMAX"); cap = e ? atol(e) : 0; }    // HK_TEXMAX=<bytes>: refuse bigger textures (Old 3DS fallbacks)
+      static long until = -1; if (until < 0) { const char *e = getenv("HK_TEXMAX_ROOMS"); until = e ? atol(e) : 1000000; }   // ...for the first N rooms only
+      extern int host_rooms_entered; if (cap > 0 && host_rooms_entered <= until && (long)w * h * bpp_of(f) > cap) return false; }
     t->width = w; t->height = h; t->fmt = f; t->linear = 0; t->size = w * h * bpp_of(f); t->data = calloc(1, t->size); return t->data != NULL;
 }
 void C3D_TexDelete(C3D_Tex *t) { free(t->data); t->data = NULL; }

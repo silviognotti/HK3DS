@@ -116,6 +116,7 @@ struct UObj {
     UAs as;
     bool additive;                 // glow / light sprite: drawn with additive blending
     bool geoDraw;                  // a Geo coin (GeoControl): drawn from the shared Geo sheet, as the enemies' coins
+    signed char shiny;             // draw_obj_: 0 not looked at yet, 1 no, 2 a Shiny pickup (or part of one): bigger on the standard build
     signed char pass;              // draw pass (worked out on first draw): 1 by depth, 2 just behind the Knight, 3 after everything, 4 never     // the instantiated tree this object belongs to ({"o": i} references)
 };
 

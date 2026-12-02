@@ -53,8 +53,26 @@ Gameplay:
   coins (1, 5 and 25 Geo) instead of a pile of 1-Geo coins, Fragile Greed adds a fifth more of each as in the game, and
   a big drop is no longer cut off at 60 Geo. On the standard version every Geo coin is drawn 1.5x larger (a small coin
   was 7 pixels across at 400x240, hard to spot on an Old 3DS); the HD version is unchanged.
+- **Pogo off geo rocks**, barrels and infected blobs: the nail recoils off the Interactive Object layer as the game's
+  NailSlash does, and a down-slash bounces off it unless the object's NonBouncer is on (plants, levers, poles).
+- **False Knight's falling barrels can be hit back**: they listen for the nail with a trigger on the hero-attack layer,
+  which the nail's own layer didn't reach, so the nail went through them.
+- **Charms, the City Crest and other shiny pickups** are drawn 1.5x larger on the standard version, as the Geo is.
+- **The soul vessel turns grey below the cost of a heal or a spell** (24 with Spell Twister).
+- **Text is easier to read**: light text gets a dark outline, and the Geo count is a size larger.
 - Breaking walls, shaking mushrooms and corpse splats make their sounds with any export, and Myla's pickaxe rings
   again.
+
+Old 3DS (from a playtester's log):
+- **Healing no longer stutters.** The heal sound is too big for the Old 3DS's free graphics memory: every heal read the
+  whole file from the SD card again and threw out every other cached sound to make room, then failed. A sound is now
+  only read once memory is found for it, at most about twice its size of other sounds is freed for it, and a long
+  sound with no room for all of it keeps its first 4 seconds (the heal needs about one); a sound that can't load at
+  all isn't tried again for 20 seconds.
+- **Sprite pages kept at half size are dithered** instead of rounded into the 16-bit levels, which banded (False
+  Knight looked like a compressed JPEG).
+- **The bottom-screen map goes back to full size** once a room leaves enough graphics memory for it; it stayed
+  halved for the whole session if the first room had none.
 - Rooms with big art files unpack them in place, sprite pages that don't fit in graphics memory are kept at half or a
   quarter size instead of going missing (Old 3DS), and the log says why when a room has no art.
 

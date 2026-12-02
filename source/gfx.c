@@ -161,6 +161,15 @@ static int tex_reduced(C3D_Tex *t, const u8 *p, u32 size, bool packed, u16 w, u1
         }
         u32 r[4] = {0, 0, 0, sum[3] / (sc * sc)};
         if (sum[3]) for (int k = 0; k < 3; k++) r[k] = sum[k] / sum[3];
+        if (sum[3]) {   // ordered dither into the 16-bit levels: rounding the smooth averages banded (the "compressed jpeg" look)
+            static const u8 bayer[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
+            int d = bayer[y & 3][x & 3];
+            for (int k = 0; k < 3; k++) {
+                int step = fmt == 1 || fmt == 3 ? (fmt == 1 && k == 1 ? 4 : 8) : 17;
+                int v = (int)r[k] + (d * step) / 16 - step / 2;
+                r[k] = v < 0 ? 0 : v > 255 ? 255 : (u32)v;
+            }
+        }
         o[tex_index(x, y, ow)] = texel_put16(fmt, r);
     }
     free(src);
@@ -231,7 +240,7 @@ bool spr_load(SpriteSet *s, const char *path) {
                 } else {
                     free(tmp); tmp = NULL;
                     int sc = tex_reduced(&s->pages[i], p, size, packed, w, h, fmt);
-                    if (sc) hk_log("tex %s page %d %dx%d: no room, kept at 1/%d size", path, i, w, h, sc);
+                    if (sc) { s->reduced = true; hk_log("tex %s page %d %dx%d: no room, kept at 1/%d size", path, i, w, h, sc); }
                     else { hk_log("TEX ALLOC FAIL %s page %d %dx%d (16 bit)", path, i, w, h); memset(&s->pages[i], 0, sizeof s->pages[i]); }
                 }
                 free(tmp); p += size; continue;
@@ -239,7 +248,7 @@ bool spr_load(SpriteSet *s, const char *path) {
         }
         if (!texOk) {
             int sc = tex_reduced(&s->pages[i], p, size, packed, w, h, fmt);
-            if (sc) hk_log("tex %s page %d %dx%d fmt %d: no room, kept at 1/%d size", path, i, w, h, fmt, sc);
+            if (sc) { s->reduced = true; hk_log("tex %s page %d %dx%d fmt %d: no room, kept at 1/%d size", path, i, w, h, fmt, sc); }
             else { hk_log("TEX ALLOC FAIL %s page %d %dx%d fmt %d", path, i, w, h, fmt); memset(&s->pages[i], 0, sizeof s->pages[i]); }
         }
         else {
@@ -502,19 +511,29 @@ float font_fit(const Font *f, const char *txt, float maxw, float scale) {
     return w > maxw && w > 0 ? scale * maxw / w : scale;
 }
 
-void font_draw(const Font *f, const char *txt, float x, float y, float scale, u32 color) {
+static void font_pass(const Font *f, const char *txt, float x, float y, float scale, const C2D_ImageTint *tint) {
     float cx = x;
-    C2D_ImageTint tint;
-    C2D_PlainImageTint(&tint, color, 1.0f);
-    gfx_tint_mode(false);
     for (const unsigned char *p = (const unsigned char *)txt; *p; p++) {
         if (*p == '\n') { cx = x; y += f->lineh * scale; continue; }
         int c = *p - 32;
         if (c < 0 || c >= 224 || f->glyph[c] < 0) { cx += 4 * scale; continue; }
         const Frame *fr = &f->set.frames[f->glyph[c]];
-        C2D_DrawImageAt(fr->img, floorf(cx + fr->ox * scale), floorf(y + fr->oy * scale), 0.5f, &tint, scale, scale);
+        C2D_DrawImageAt(fr->img, floorf(cx + fr->ox * scale), floorf(y + fr->oy * scale), 0.5f, tint, scale, scale);
         cx += (fr->w + 2 * fr->ox) * scale;
     }
+}
+// Light text gets a dark one-pixel outline: the game's thin fonts at the 3DS's 240 lines were hard to read over the art
+void font_draw(const Font *f, const char *txt, float x, float y, float scale, u32 color) {
+    C2D_ImageTint tint;
+    gfx_tint_mode(false);
+    u32 r = color & 0xff, g = (color >> 8) & 0xff, b = (color >> 16) & 0xff, a = color >> 24;
+    if (a > 8 && r * 3 + g * 6 + b > 1100) {
+        C2D_PlainImageTint(&tint, C2D_Color32(0, 0, 0, a * 3 / 4), 1.0f);
+        static const signed char off[4][2] = { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } };
+        for (int k = 0; k < 4; k++) font_pass(f, txt, x + off[k][0], y + off[k][1], scale, &tint);
+    }
+    C2D_PlainImageTint(&tint, color, 1.0f);
+    font_pass(f, txt, x, y, scale, &tint);
 }
 
 void font_draw_centered(const Font *f, const char *txt, float cx, float y, float scale, u32 color) {

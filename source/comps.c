@@ -1063,6 +1063,13 @@ int uo_nail_hits(float x0, float y0, float x1, float y1, int swing, float angle,
         if (o->layer == 11 || hm) {
             res |= 1;
             UComp *nb = uo_comp(o, C_NONBOUNCER); if (nb && nb->en && fb(nb, "active", true)) res |= 2;
+        } else if (o->layer == 19) {
+            // NailSlash: the Interactive Object layer recoils the Knight as enemies do, and a down-slash bounces off it (geo
+            // rocks, barrels, infected blobs: the pogo). Not off what has its NonBouncer on (plants, levers, poles), and only
+            // off what the nail can hit here (a breakable, or scripts listening for TAKE DAMAGE): the layer also holds big triggers
+            if (!o->tdk) { o->tdk = 1; for (int k = 0; k < o->nfsm; k++) if (fsm_listens(o->fsm[k], "TAKE DAMAGE")) o->tdk = 2; }
+            UComp *nb = uo_comp(o, C_NONBOUNCER);
+            if ((br || o->tdk == 2) && !(nb && nb->en && fb(nb, "active", true))) res |= 1;
         }
         if (br && o->lastSwing != swing) { o->lastSwing = swing; comp2_hit(o, angle, ATK_NAIL, uo_slash_obj()); res |= 1; continue; }
         if (o->lastSwing != swing && (hm || o->nfsm || o->layer == 11)) {

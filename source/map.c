@@ -62,6 +62,23 @@ static int room_index(const char *scene) {
 static bool has_map(int area) { return area >= 0 && area < nareas && pd_bool(areas[area].pdb); }
 static bool mapped(const char *scene) { char k[48]; snprintf(k, sizeof k, "smap:%s", scene); return pd_bool(k) || pd_bool("mapAllRooms"); }
 
+// An Old 3DS halves the map's page when the first room has filled GPU memory, and it stayed blurry for the whole session:
+// after a room's art is in, if there's room for the full page again, the map is loaded again at full size
+void map_refresh_tex(void) {
+    if (!loaded || !MS.reduced) return;
+    u32 need = 1536u << 10;
+    for (int i = 0; i < MS.npages; i++) need += MS.pages[i].size * 4;
+#ifndef __HOST__
+    if (linearSpaceFree() < need) return;
+#else
+    (void)need; if (!getenv("HK_MAPREFRESH")) return;
+#endif
+    SpriteSet t;
+    if (!spr_load(&t, "romfs:/gfx/map.spr")) return;
+    if (t.reduced) { spr_free(&t); return; }
+    spr_free(&MS); MS = t;
+    hk_log("map: back at full size");
+}
 void map_enter_scene(const char *scene) {      // GameManager.AddToScenesVisited
     map_init();
     char k[48]; snprintf(k, sizeof k, "svis:%s", scene); pd_set_bool(k, true);

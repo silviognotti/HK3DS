@@ -583,6 +583,9 @@ static void place_at_gate(const char *gate) {
 
 static void enter_room(const char *id, const char *gate) {
     hk_log("enter %s (gate %s)", id, gate ? gate : "");
+#ifdef __HOST__
+    { extern int host_rooms_entered; host_rooms_entered++; }
+#endif
     // the new scene moves the Music mixer back to its own snapshot (once its objects are in: one of them may silence it)
     bool wasHushed = musicHushed; musicHushed = false;
     lang_gc();          // text of a language switched away from in the pause menu: nothing shows it any more
@@ -609,6 +612,7 @@ static void enter_room(const char *id, const char *gate) {
     shop_reset();
     P.controlRelinquished = false; P.animCtrlStopped = false; P.forceFootstep = 0;   // a new scene: the HeroController takes over again
     hk_log("room %s: art loaded", id);
+    map_refresh_tex();
     // converted scene objects (enemies running their own FSMs); they replace the stand-in enemies
     particles_load(id, NULL);           // before the objects: their particle systems start as they're enabled
     bool uok = uo_load_room(id);
@@ -1764,7 +1768,7 @@ int game_update(float dt, u32 down, u32 held, u32 up, circlePosition cp) {
         extra = getenv("HK_BOTTARGETS");     // also go and hit these objects while their FSM idles (the final boss's chains)
 #endif
         for (int i = 0; i < uo_count(); i++) { UObj *o = uo_obj(i); if (!o || o->destroyed || o->bank == 1 || !uo_active(o)) continue;
-            bool ex = extra && !strncmp(o->name, extra, strlen(extra)) && o->nfsm && o->fsm[0]->name && !strcmp(o->fsm[0]->name, "Control") && !strcmp(fsm_state_name(o->fsm[0]), "Idle");
+            bool ex = extra && !strncmp(o->name, extra, strlen(extra)) && o->nfsm && o->fsm[0]->name && strstr(o->fsm[0]->name, "Control") && !strcmp(fsm_state_name(o->fsm[0]), "Idle");
             if (!ex && (!uo_comp(o, C_HEALTH) || hm_is_dead(o))) continue;
             if (!any && !strstr(o->name, want)) continue;
             float x = uo_wx(o), y = uo_wy(o), x0, y0, x1, y1;
@@ -2132,7 +2136,10 @@ void game_draw_top(void) {
         if (fr >= 0) spr_draw(&A.hud, A.hud.animFrames[A.hud.anims[fr].first + A.hud.anims[fr].count - 1], hx, hy, 1, 1, 1);
         if (P.soul > 0) {   // the soul orb fills from the bottom like the HUD's white liquid (rows of a disc up to the level)
             const float cx = 28.5f, cy = 44.0f, r = 11.5f; float level = cy + r - 2 * r * (P.soul >= 99 ? 1 : P.soul / 99.0f);
-            u32 col = C2D_Color32(235, 235, 240, (int)(hudAlpha * (P.soul >= 33 ? 245 : 200)));
+            // below the cost of a heal or a spell the liquid is dim grey, as the vessel can't be used yet (it only lost a
+            // little alpha before, which couldn't be seen)
+            int usable = charm_on(33) ? 24 : FOCUS_COST;     // Spell Twister: spells for 24
+            u32 col = P.soul >= usable ? C2D_Color32(235, 235, 240, (int)(hudAlpha * 245)) : C2D_Color32(110, 110, 120, (int)(hudAlpha * 220));
             for (float y = cy + r - 1; y >= level - 0.5f && y >= cy - r; y -= 1) {
                 float dy = y + 0.5f - cy, hw = r * r - dy * dy; if (hw <= 0) continue; hw = sqrtf(hw);
                 C2D_DrawRectSolid(cx - hw, y, 0.5f, hw * 2, 1, col);
@@ -2153,7 +2160,7 @@ void game_draw_top(void) {
         int ci = spr_anim(&A.hud, "Coin Idle");
         if (ci >= 0) spr_draw(&A.hud, A.hud.animFrames[A.hud.anims[ci].first], 84, 48, 1, 1, 1);
         char buf[16]; snprintf(buf, sizeof buf, "%d", P.geo);
-        font_draw(&A.fontText, buf, 94, 40, 1, C2D_Color32(240, 240, 240, 255));
+        font_draw(&A.fontText, buf, 95, 38, 1.3f, C2D_Color32(250, 250, 250, 255));     // a size up: the Geo count was hard to read
     }
     uo_draw_hud();
     dlg_draw_hud();

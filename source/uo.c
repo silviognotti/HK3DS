@@ -1493,6 +1493,14 @@ static bool touches_terrain(UObj *a) {
 static float bbX0[UO_MAX_OBJS], bbY0[UO_MAX_OBJS], bbX1[UO_MAX_OBJS], bbY1[UO_MAX_OBJS]; static unsigned char bbOk[UO_MAX_OBJS];
 static void triggers_step(void) {
 #ifdef __HOST__
+    {   // HK_SLASHAT=<name>: the nail's slash box put over the first active object of that name (tests trigger delivery)
+        static const char *at = (const char *)1; if (at == (const char *)1) at = getenv("HK_SLASHAT");
+        if (at && slashObj) for (int i = 0; i < nobjs; i++) { UObj *o = &objs[i]; float a, b, c, d;
+            if (!o->used || o->destroyed || !uo_active(o) || strncmp(o->name, at, strlen(at)) || !o->ncol || !uo_col_aabb(o, &o->col[0], &a, &b, &c, &d)) continue;
+            slashObj->activeSelf = true; slashObj->lx = (a + c) / 2; slashObj->ly = (b + d) / 2; slashObj->col[0].w = c - a; slashObj->col[0].h = d - b;
+            if (slashObj->nfsm) { FVar *dv = fsm_var(slashObj->fsm[0], "direction"); if (dv) dv->f = 90; }
+            break; }
+    }
     { static int once; if (getenv("HK_WAKEDBG") && uo_frame >= 3 && once < 6) for (int i = 0; i < nobjs; i++) { UObj *o = &objs[i];
         if (!o->used || strcmp(o->name, getenv("HK_WAKEDBG"))) continue;
         once++;
@@ -1525,7 +1533,9 @@ static void triggers_step(void) {
         int la = a->layer & 31;
         if (!lbuilt[la]) {
             lbuilt[la] = 1; lcount[la] = 0;
-            for (int j = 0; j < nobjs; j++) if (bbOk[j] && layers_collide(la, objs[j].layer)) lcand[la][lcount[la]++] = (short)j;
+            // (+ the nail on the hero-attack layer: it's there too, and False Knight's falling barrels listen on it for the
+            // "Nail Attack" tag to be knocked away; without it the nail went through them)
+            for (int j = 0; j < nobjs; j++) if (bbOk[j] && (layers_collide(la, objs[j].layer) || (la == 17 && &objs[j] == slashObj))) lcand[la][lcount[la]++] = (short)j;
         }
         UObj *now[UO_MAX_OV]; int nn = 0;
         for (int q = 0; q < lcount[la] && nn < UO_MAX_OV; q++) {
@@ -1760,8 +1770,20 @@ static void draw_obj(UObj *o, float x, float y, float k) {
     else draw_obj_(o, x, y, k);
 }
 bool game_geo_frame(const char *clip, int fr, const SpriteSet **set, int *frame);
+// Shiny pickups (charms, the City Crest, keys...) at 16 pixels a unit are a few pixels across on the standard build's screen:
+// drawn half as big again there, as the Geo is (the HD build's are already twice the size)
+#ifndef HK_HD
+#define SHINY_SCALE 1.5f
+#else
+#define SHINY_SCALE 1.0f
+#endif
+static bool is_shiny(UObj *o) {
+    if (!o->shiny) { o->shiny = 1; for (UObj *q = o; q; q = q->parent) if (!strncmp(q->name, "Shiny", 5)) { o->shiny = 2; break; } }
+    return o->shiny == 2;
+}
 static void draw_obj_(UObj *o, float x, float y, float k) {      // k: screen scale (1 world, HUD ppu / 16 for HUD)
     float scx = o->wsx * k, scy = o->wsy * k;
+    if (SHINY_SCALE != 1.0f && !o->hud && is_shiny(o)) { scx *= SHINY_SCALE; scy *= SHINY_SCALE; }
     if (o->an.has) {
         const Anim *a = clipp(o); if (!a || a->count == 0) return;
         int fr = o->an.frame < a->count ? o->an.frame : a->count - 1;

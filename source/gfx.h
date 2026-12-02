@@ -34,6 +34,7 @@ typedef struct {
     char (*names)[32];
     u16 *nameFrame;
     bool loaded;
+    bool reduced;                  // a page had no GPU memory and was kept at half size or less (an Old 3DS)
 } SpriteSet;
 
 bool spr_load(SpriteSet *s, const char *path);

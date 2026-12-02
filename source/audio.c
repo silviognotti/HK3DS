@@ -222,8 +222,9 @@ void audio_update(float dt) {
 }
 
 /* ---------------- sound effects ---------------- */
-typedef struct { char name[32]; s16 *data; u32 n, bytes, lastUse; bool missing; } Sfx;
+typedef struct { char name[32]; s16 *data; u32 n, bytes, lastUse; bool missing, warned, cut; u64 retryAt; } Sfx;
 #define MAX_SFX 384
+#define SFX_CUT_BYTES (22050u * 2u * 4u)     // 4 s of 22 kHz mono: what a sound with no room for all of it is cut to
 static Sfx sfx[MAX_SFX];
 static int nsfx;
 static u32 sfxBytes, sfxClock;
@@ -235,19 +236,22 @@ static bool sfx_in_use(const Sfx *s) {
     return false;
 }
 // frees the least recently used loaded sound that isn't playing; false when there's nothing left to free
-static bool sfx_evict_one(void) {
+// (returns the bytes it freed: 0 when there's nothing left to free)
+static u32 sfx_evict_one(void) {
     Sfx *best = NULL;
     for (int i = 0; i < nsfx; i++) { Sfx *s = &sfx[i]; if (!s->data || sfx_in_use(s)) continue; if (!best || s->lastUse < best->lastUse) best = s; }
-    if (!best) return false;
+    if (!best) return 0;
+    u32 b = best->bytes;
     linearFree(best->data); best->data = NULL; sfxBytes -= best->bytes; best->bytes = 0;
-    return true;
+    return b ? b : 1;
 }
-bool sfx_free_memory(void) { return sfx_evict_one(); }    // linear memory is short (textures): drop the least recently used sound
+bool sfx_free_memory(void) { return sfx_evict_one() != 0; }    // linear memory is short (textures): drop the least recently used sound
 static Sfx *sfx_get(const char *name) {
     Sfx *s = NULL;
     for (int i = 0; i < nsfx; i++) if (!strcmp(sfx[i].name, name)) { s = &sfx[i]; break; }
     if (s && s->data) { s->lastUse = ++sfxClock; return s; }
     if (s && s->missing) return NULL;
+    if (s && s->retryAt && osGetTime() < s->retryAt) return NULL;     // didn't fit a moment ago: don't hit the SD card again yet
     if (!s) {
         if (nsfx < MAX_SFX) s = &sfx[nsfx++];
         else {   // table full: reuse the least recently used slot
@@ -258,14 +262,37 @@ static Sfx *sfx_get(const char *name) {
         memset(s, 0, sizeof *s); strncpy(s->name, name, 31);
     }
     char path[96]; snprintf(path, sizeof path, "romfs:/sfx/%s.pcm", name);
-    size_t sz; void *buf = read_file(path, &sz);
-    if (!buf) { s->missing = true; return NULL; }
+    // The size first, and the memory, before anything is read: a sound too big for the Old 3DS's free GPU memory was read
+    // whole from the SD card, then every other cached sound thrown out to make room, on every play (the heal sound: a
+    // stutter on each heal, then the other sounds reloading)
+    FILE *f = fopen(path, "rb");
+    if (!f) { s->missing = true; return NULL; }
+    long fsz = 0; if (fseek(f, 0, SEEK_END) == 0) fsz = ftell(f); fseek(f, 0, SEEK_SET);
+    if (fsz < 2) { fclose(f); s->missing = true; return NULL; }
+    u32 sz = (u32)fsz & ~1u;
     while (sfxBytes + sz > SFX_BUDGET && sfx_evict_one()) {}
     s->data = linearAlloc(sz);
-    while (!s->data && sfx_evict_one()) s->data = linearAlloc(sz);      // out of linear memory: make room
-    if (!s->data) { free(buf); hk_log("sfx: no memory for %s (%u bytes)", name, (unsigned)sz); return NULL; }
-    memcpy(s->data, buf, sz); free(buf);
-    s->n = sz / 2; s->bytes = sz; sfxBytes += sz; s->lastUse = ++sfxClock;
+    for (u32 freed = 0; !s->data && freed < 2 * sz; ) {    // out of linear memory: free about twice the sound's size, not every sound
+        u32 b = sfx_evict_one(); if (!b) break;
+        freed += b; s->data = linearAlloc(sz);
+    }
+    bool cut = false;
+    if (!s->data && sz > SFX_CUT_BYTES) { s->data = linearAlloc(SFX_CUT_BYTES); if (s->data) { sz = SFX_CUT_BYTES; cut = true; } }
+    if (!s->data) {
+        fclose(f); s->retryAt = osGetTime() + 20000;
+        if (!s->warned) { s->warned = true; hk_log("sfx: no memory for %s (%u bytes), trying again later", name, (unsigned)sz); }
+        return NULL;
+    }
+    bool ok = fread(s->data, 1, sz, f) == sz;
+    fclose(f);
+    if (!ok) { linearFree(s->data); s->data = NULL; s->missing = true; hk_log("sfx: %s didn't read", name); return NULL; }
+    s->n = sz / 2; s->retryAt = 0; s->cut = cut;
+    if (cut) {      // a long sound kept to its first seconds (all a heal or a hit needs of it), faded out so it doesn't click
+        u32 fade = 22050 / 10; if (fade > s->n) fade = s->n;
+        for (u32 i = 0; i < fade; i++) s->data[s->n - fade + i] = (s16)((s32)s->data[s->n - fade + i] * (s32)(fade - i) / (s32)fade);
+        if (!s->warned) { s->warned = true; hk_log("sfx: %s kept to its first %u s (no room for all %u bytes)", name, SFX_CUT_BYTES / 44100, (unsigned)fsz); }
+    }
+    s->bytes = sz; sfxBytes += sz; s->lastUse = ++sfxClock;
     DSP_FlushDataCache(s->data, sz);
     return s;
 }
@@ -320,7 +347,7 @@ int sfx_loop_start(const char *name, float volume, float pitch) {
     if (!LOOP_OK || !name) return -1;
     int i = 0; while (i < LOOP_CHN && loopOn[i]) i++;
     if (i == LOOP_CHN) return -1;
-    Sfx *s = sfx_get(name); if (!s) return -1;
+    Sfx *s = sfx_get(name); if (!s || s->cut) return -1;     // a loop cut to its first seconds would pulse: left out, as before
     int ch = LOOP_CH0 + i;
     ndspChnWaveBufClear(ch); ndspChnReset(ch);
     ndspChnSetInterp(ch, NDSP_INTERP_LINEAR); ndspChnSetRate(ch, 22050.0f * (pitch > 0 ? pitch : 1)); ndspChnSetFormat(ch, NDSP_FORMAT_MONO_PCM16);
