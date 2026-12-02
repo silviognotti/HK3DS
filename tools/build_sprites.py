@@ -126,11 +126,16 @@ def build_knight(out):
     s.add_library(library('Knight', 'Idle', 'Run', 'Slash', 'Focus'), None)      # every clip: the Knight's FSMs (spells, superdash, dream nail...) play them
     s.write(out)
 
+GEO_SCALE_STD = 1.5
+
 def build_enemies(out):
     s = SpriteSet(0.25)
     s.add_library(library('Crawler'), None, 'Crawler ')
     s.add_library(library('Buzzer'), None, 'Buzzer ')
-    s.add_library(library('Geo', 'Small Idle', 'Get'), ['Small Idle', 'Small Air', 'Med Idle', 'Med Air', 'Get'], 'Geo ')
+    # every Geo coin in the game is drawn from these (enemies' drops, and Geo objects: source/uo.c); on the standard
+    # version they're 1.5x larger, as at 16 px per unit a small coin is only 7 px across
+    s.add_library(library('Geo', 'Small Idle', 'Get'), ['Small Idle', 'Small Air', 'Med Idle', 'Med Air', 'Large Idle', 'Large Air', 'Get'],
+                  'Geo ', scale=0.25 * GEO_SCALE_STD if XD == 1 else None)
     s.add_library(f'{GO}/Geo Rocks Green.prefab', None, 'GeoRock ')
     s.add_library(f'{GO}/Chest Anim.prefab', None, 'Chest ')
     s.add_library(library('Hollow Shade', 'Idle', 'Slash'), ['Idle', 'Fly', 'Slash Antic', 'Slash', 'Death', 'Startle', 'Appear'], 'Shade ')

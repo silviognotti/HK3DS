@@ -1759,13 +1759,22 @@ static void draw_obj(UObj *o, float x, float y, float k) {
     if (o->additive) { gfx_additive(true); draw_obj_(o, x, y, k); gfx_additive(false); }
     else draw_obj_(o, x, y, k);
 }
+bool game_geo_frame(const char *clip, int fr, const SpriteSet **set, int *frame);
 static void draw_obj_(UObj *o, float x, float y, float k) {      // k: screen scale (1 world, HUD ppu / 16 for HUD)
     float scx = o->wsx * k, scy = o->wsy * k;
     if (o->an.has) {
         const Anim *a = clipp(o); if (!a || a->count == 0) return;
         int fr = o->an.frame < a->count ? o->an.frame : a->count - 1;
-        SpriteSet *ss = SETOF(o);
+        const SpriteSet *ss = SETOF(o);
         int gf = ss->animFrames[a->first + fr];
+        if (o->geoDraw) {      // a Geo coin: the shared sheet's frame, its bottom where the room sheet's frame had it
+            const SpriteSet *gs; int gfr;
+            if (game_geo_frame(a->name, fr, &gs, &gfr)) {
+                const Frame *f0 = &ss->frames[gf], *f1 = &gs->frames[gfr];
+                y += ((f0->oy + f0->h) - (f1->oy + f1->h)) * scy;
+                ss = gs; gf = gfr;
+            }
+        }
         float r = o->tintR, g = o->tintG, b = o->tintB, al = o->tintA;
         if (o->sr.has) { r *= o->sr.r; g *= o->sr.g; b *= o->sr.b; al *= o->sr.a; }
         if (o->sr.lit && !o->hud) { r *= uo_ambient[0]; g *= uo_ambient[1]; b *= uo_ambient[2]; }

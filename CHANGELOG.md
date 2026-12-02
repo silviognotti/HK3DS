@@ -47,6 +47,12 @@ Gameplay:
 - **The Mantis Claw and Monarch Wings are saved**; saves that lost them get them back on loading.
 - **Boss music stops when the boss dies** (`TransitionToAudioSnapshot`).
 - **Old 3DS / 2DS: Super Dash on L** (no ZL/ZR on those consoles), issue #7.
+- **Shade gates block the Knight until he has the Shade Cloak** (Queen's Gardens, Fog Canyon and the rest): their solid
+  is on the Hero Detector layer, which only the Knight collides with; it now blocks him.
+- **Dropped Geo comes in its real sizes and is easier to see.** Enemies drop the game's own small, medium and large
+  coins (1, 5 and 25 Geo) instead of a pile of 1-Geo coins, Fragile Greed adds a fifth more of each as in the game, and
+  a big drop is no longer cut off at 60 Geo. On the standard version every Geo coin is drawn 1.5x larger (a small coin
+  was 7 pixels across at 400x240, hard to spot on an Old 3DS); the HD version is unchanged.
 - Breaking walls, shaking mushrooms and corpse splats make their sounds with any export, and Myla's pickaxe rings
   again.
 - Rooms with big art files unpack them in place, sprite pages that don't fit in graphics memory are kept at half or a
@@ -59,6 +65,8 @@ Building (issues #6, #9):
 - **The Knight was a grey box** when built from AssetRipper 2 exports: his sprites now come from the atlas his sprite
   collection links to.
 - The title menu's and other sounds played by the code are converted in `gamedata`, whatever rooms are built.
+- `gfx/enemies.spr` (both versions) gains the large Geo coin: `tools/build.sh --only gamedata` then
+  `tools/build.sh --only compile` remake it (with `--hd`, also `--only hd_gamedata` and `--only hd_compile`).
 - `tools/build.sh` is executable again outside Windows drives; the README spells out the devkitPro and ffmpeg
   installs for Linux / WSL (`apt update`, the apt ffmpeg rather than the snap).
 

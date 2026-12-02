@@ -84,7 +84,7 @@ typedef struct {
     int lastSwing;
 } Enemy;
 
-typedef struct { bool alive; float x, y, vx, vy, t; int size; } Geo;
+typedef struct { bool alive; float x, y, vx, vy, t; int size; float hh; } Geo;     // size 0 small (1 Geo), 1 medium (5), 2 large (25)
 static void boss_hit(Enemy *en);
 static void shade_hit(void);
 
@@ -365,17 +365,42 @@ bool w_raycast(float x, float y, float dx, float dy, float dist, float *hitDist)
 static float world_to_sx(float x) { return (x - camx) * PPU + TOP_W / 2; }
 static float world_to_sy(float y) { return (camy - y) * PPU + TOP_H / 2; }
 
-static void spawn_geo(float x, float y, int n) {
-    for (int k = 0; k < n; k++)
-        for (int i = 0; i < MAX_GEO; i++) if (!G[i].alive) {
-            G[i] = (Geo){ true, x, y, ((rand() % 200) - 100) / 25.0f, 6 + (rand() % 100) / 20.0f, 0, 0 };
-            break;
-        }
+static const int geoValue[3] = { 1, 5, 25 };
+static const char *const geoIdle[3] = { "Geo Small Idle", "Geo Med Idle", "Geo Large Idle" };
+static int geo_anim(int size) {     // the coin's animation (a sheet from before v1.1.1 has no large coin: the next size down)
+    for (int s = size; s >= 0; s--) { int a = spr_anim(&A.enemies, geoIdle[s]); if (a >= 0) return a; }
+    return -1;
+}
+static void spawn_geo_size(float x, float y, int size, int n) {
+    // the coin rests on the bottom of its sprite (on the standard version the sheet's coins are 1.5x larger)
+    float hh = 0.15f; int a = geo_anim(size);
+    if (a >= 0) { const Frame *f = &A.enemies.frames[A.enemies.animFrames[A.enemies.anims[a].first]]; float b = (f->oy + f->h) / PPU; if (b > hh) hh = b; }
+    for (int k = 0; k < n; k++) {
+        int i = 0;
+        while (i < MAX_GEO && G[i].alive) i++;
+        if (i == MAX_GEO) { game_add_geo(geoValue[size] * (n - k)); return; }     // no room for more coins: straight to the purse
+        G[i] = (Geo){ true, x, y, ((rand() % 200) - 100) / 25.0f, 6 + (rand() % 100) / 20.0f, 0, size, hh };
+    }
+}
+static void spawn_geo(float x, float y, int n) { spawn_geo_size(x, y, 0, n); }
+// a Geo object's clip ("<library>:Small Idle", ...) from the shared sheet, so every coin looks the same (larger on the
+// standard version); false when the sheet doesn't have it
+bool game_geo_frame(const char *clip, int fr, const SpriteSet **set, int *frame) {
+    const char *c = strrchr(clip, ':'); c = c ? c + 1 : clip;
+    char nm[40]; snprintf(nm, sizeof nm, "Geo %s", c);
+    int a = spr_anim(&A.enemies, nm); if (a < 0) return false;
+    const Anim *an = &A.enemies.anims[a];
+    *set = &A.enemies; *frame = A.enemies.animFrames[an->first + (fr < an->count ? fr : an->count - 1)];
+    return true;
 }
 
 double g_uoProf;
 /* hooks for the object runtime (uo.c / comps.c) */
 void game_spawn_geo(float x, float y, int n) { spawn_geo(x, y, n); }
+// HealthManager.Die: the enemy's small, medium and large coins (1, 5 and 25 Geo), as the game flings them
+void game_spawn_geo_sizes(float x, float y, int small, int med, int large) {
+    spawn_geo_size(x, y, 2, large); spawn_geo_size(x, y, 1, med); spawn_geo_size(x, y, 0, small);
+}
 void uo_hero_box(float *x0, float *y0, float *x1, float *y1) { *x0 = P.x - HALF_W; *x1 = P.x + HALF_W; *y0 = P.y + COL_OFF_Y - HALF_H; *y1 = P.y + COL_OFF_Y + HALF_H; }
 void uo_hero_hurtbox(float *x0, float *y0, float *x1, float *y1) { *x0 = P.x - HURT_HW; *x1 = P.x + HURT_HW; *y0 = P.y + HURT_OY - HURT_HH; *y1 = P.y + HURT_OY + HURT_HH; }
 float uo_hero_x(void) { return P.x; }
@@ -1447,19 +1472,23 @@ static void shade_hit(void) {
 
 /* ---------------- geo & entities ---------------- */
 static void update_geo(float dt) {
+#ifdef __HOST__
+    { static int tick; tick++; const char *t = getenv("HK_DROPGEO");      // "tick small med large": test coins above the Knight
+      int at, sm, md, lg; if (t && sscanf(t, "%d %d %d %d", &at, &sm, &md, &lg) == 4 && tick == at) game_spawn_geo_sizes(P.x + 1.5f, P.y + 1.5f, sm, md, lg); }
+#endif
     for (int i = 0; i < MAX_GEO; i++) {
         Geo *g = &G[i];
         if (!g->alive) continue;
         g->t += dt;
         g->vy -= GRAVITY * 0.6f * dt;
         float cx = g->x, cy = g->y;
-        int fl = move_box(&cx, &cy, 0.15f, 0.15f, g->vx * dt, g->vy * dt);
+        int fl = move_box(&cx, &cy, 0.15f, g->hh, g->vx * dt, g->vy * dt);
         g->x = cx; g->y = cy;
         if (fl & 1) g->vx = -g->vx * 0.5f;
         if (fl & 2) { if (g->vy < -3) sfx_play_pitch("geo_hit_ground_1", 0.4f, 1.0f); g->vy = -g->vy * 0.35f; g->vx *= 0.6f; if (fabsf(g->vy) < 1) g->vy = 0; }
         if (fl & 4) g->vy = 0;
         if (g->t > 0.3f && fabsf(g->x - P.x) < 0.7f && fabsf(g->y - (P.y + COL_OFF_Y)) < 1.0f) {
-            g->alive = false; P.geo++;
+            g->alive = false; game_add_geo(geoValue[g->size]);
             sfx_play_pitch("geo_small_collect_1", 0.7f, 0.95f + (rand() % 10) / 100.0f);
         }
         if (g->t > 60) g->alive = false;
@@ -2016,8 +2045,8 @@ void game_draw_top(void) {
         draw_ent_image(i, 1);
     }
     // geo
-    int ga = spr_anim(&A.enemies, "Geo Small Idle");
-    for (int i = 0; i < MAX_GEO; i++) if (G[i].alive && ga >= 0) {
+    for (int i = 0; i < MAX_GEO; i++) if (G[i].alive) {
+        int ga = geo_anim(G[i].size); if (ga < 0) continue;
         const Anim *an = &A.enemies.anims[ga];
         int f = A.enemies.animFrames[an->first + ((int)(G[i].t * an->fps)) % an->count];
         spr_draw(&A.enemies, f, world_to_sx(G[i].x), world_to_sy(G[i].y), 1, 1, 1);

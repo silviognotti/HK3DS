@@ -14,6 +14,7 @@
 #include <stdio.h>
 
 void game_spawn_geo(float x, float y, int n);
+void game_spawn_geo_sizes(float x, float y, int small, int med, int large);
 void game_freeze(float t);
 void game_shake(float t);
 void uo_anim_set_callbacks(UObj *o, Fsm *f, const char *complete, const char *trigger, bool setComplete, bool setTrigger);
@@ -191,8 +192,8 @@ void hm_die(UObj *o, float direction, AttackType type) {
     UComp *dh = uo_comp(o, C_DAMAGEHERO); if (dh && dh->st) *(int *)dh->st = 0;
     float x = uo_wx(o) + h->ex, y = uo_wy(o) + h->ey;
     if (type == ATK_SPLATTER) { game_shake(0.2f); uo_destroy(o); return; }
-    int n = charm_geo_drop(h->geoS + h->geoM * 5 + h->geoL * 25);
-    if (n > 0) game_spawn_geo(x, y, n > 60 ? 60 : n);
+    // the game's own coins: small, medium and large (Fragile Greed adds a fifth more of each, rounded up)
+    game_spawn_geo_sizes(x, y, charm_geo_drop(h->geoS), charm_geo_drop(h->geoM), charm_geo_drop(h->geoL));
     UComp *df = uo_comp(o, C_DEATHFX);
     if (df) deathfx_receive(o, direction, true, h->deathReset, type == ATK_SPELL, type == ATK_ACID || type == ATK_RUINSWATER);
     else uo_destroy(o);
@@ -721,6 +722,7 @@ void comp_awake(UObj *o, UComp *c) {
         case C_CRAWLER: c->st = calloc(1, sizeof(CW)); break;
         case C_CLIMBER: c->st = calloc(1, sizeof(CL)); break;
         case C_FADEGROUP: { FG *g = calloc(1, sizeof(FG)); c->st = g; g->alpha = ff(c, "downAlpha", 0); break; }
+        case C_GEO: o->geoDraw = true; break;      // drawn from the shared Geo sheet (uo.c draw_obj_)
         default: break;
     }
 }

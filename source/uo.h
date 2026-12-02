@@ -115,6 +115,7 @@ struct UObj {
     UObj **treeArr; int treeN;
     UAs as;
     bool additive;                 // glow / light sprite: drawn with additive blending
+    bool geoDraw;                  // a Geo coin (GeoControl): drawn from the shared Geo sheet, as the enemies' coins
     signed char pass;              // draw pass (worked out on first draw): 1 by depth, 2 just behind the Knight, 3 after everything, 4 never     // the instantiated tree this object belongs to ({"o": i} references)
 };
 
