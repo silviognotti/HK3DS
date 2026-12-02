@@ -2,6 +2,7 @@
 romfs/
 romfs_hd/
 romfs_*/
+*.romfs
 *.3dsx
 *.cia
 *.cia.0*

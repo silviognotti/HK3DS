@@ -434,6 +434,16 @@ void comp3_update(UObj *o, UComp *c, float dt) {
                 v->t -= dt; float e = 1 - v->t / fmaxf(0.01f, ff3(c, "playerLandAnimLength", 0.5f)), k = e < 0.5f ? e * 2 : (1 - e) * 2;
                 v->spr->ly = v->py + (v->t > 0 ? k * 0.15f : 0);
             }
+            if (!v->activated && o->rb.has && !o->rb.kin && fb3(c, "acidLander", false) && uo_wy(o) <= ff3(c, "acidTargetY", 0)) {
+                // VinePlatform.acidLander (Greenpath's lake): the acid is no solid, so the platform stops at acidTargetY and
+                // floats there to be walked on (it fell through to the bottom of the room)
+                uo_set_world_pos(o, uo_wx(o), ff3(c, "acidTargetY", 0));
+                o->rb.kin = true; o->rb.vx = o->rb.vy = 0;
+                snd3(o, c, "acidSplashSound");
+                spawn3(o, jget(c->f, "acidSplashPrefab"), uo_wx(o), uo_wy(o));
+                UObj *ed = fref3(o, c, "enemyDetector"); if (ed) uo_set_active(ed, false);
+                v->activated = true;
+            }
             if (!v->activated && o->rb.has && !o->rb.kin && (o->rb.contacts & 1)) {     // a cut vine hits the ground
                 snd3(o, c, "landSound"); game_cam_shake(1);
                 UObj *se = fref3(o, c, "slamEffect"); if (se) uo_set_active(se, true);

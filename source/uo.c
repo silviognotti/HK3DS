@@ -1493,12 +1493,13 @@ static bool touches_terrain(UObj *a) {
 static float bbX0[UO_MAX_OBJS], bbY0[UO_MAX_OBJS], bbX1[UO_MAX_OBJS], bbY1[UO_MAX_OBJS]; static unsigned char bbOk[UO_MAX_OBJS];
 static void triggers_step(void) {
 #ifdef __HOST__
-    {   // HK_SLASHAT=<name>: the nail's slash box put over the first active object of that name (tests trigger delivery)
+    {   // HK_SLASHAT=<name> (or <prefix>*): the nail's slash box put over the first active object of that name (tests trigger delivery)
         static const char *at = (const char *)1; if (at == (const char *)1) at = getenv("HK_SLASHAT");
         if (at && slashObj) for (int i = 0; i < nobjs; i++) { UObj *o = &objs[i]; float a, b, c, d;
-            if (!o->used || o->destroyed || !uo_active(o) || strncmp(o->name, at, strlen(at)) || !o->ncol || !uo_col_aabb(o, &o->col[0], &a, &b, &c, &d)) continue;
+            size_t al = strlen(at); bool pre = al && at[al - 1] == '*';     // exact name, or a prefix ending in *
+            if (!o->used || o->destroyed || !uo_active(o) || (pre ? strncmp(o->name, at, al - 1) : strcmp(o->name, at)) || !o->ncol || !uo_col_aabb(o, &o->col[0], &a, &b, &c, &d)) continue;
             slashObj->activeSelf = true; slashObj->lx = (a + c) / 2; slashObj->ly = (b + d) / 2; slashObj->col[0].w = c - a; slashObj->col[0].h = d - b;
-            if (slashObj->nfsm) { FVar *dv = fsm_var(slashObj->fsm[0], "direction"); if (dv) dv->f = 90; }
+            if (slashObj->nfsm) { FVar *dv = fsm_var(slashObj->fsm[0], "direction"); if (dv) dv->f = getenv("HK_SLASHDIR") ? (float)atof(getenv("HK_SLASHDIR")) : 90; }
             break; }
     }
     { static int once; if (getenv("HK_WAKEDBG") && uo_frame >= 3 && once < 6) for (int i = 0; i < nobjs; i++) { UObj *o = &objs[i];

@@ -57,6 +57,8 @@ Gameplay:
   NailSlash does, and a down-slash bounces off it unless the object's NonBouncer is on (plants, levers, poles).
 - **False Knight's falling barrels can be hit back**: they listen for the nail with a trigger on the hero-attack layer,
   which the nail's own layer didn't reach, so the nail went through them.
+- **Greenpath's acid-lake vine platform floats again** (Fungus1_07): cut down, it sank through the acid to the bottom
+  of the room. `VinePlatform.acidLander` stops it at `acidTargetY` with its splash, ready to be walked on.
 - **Charms, the City Crest and other shiny pickups** are drawn 1.5x larger on the standard version, as the Geo is.
 - **The soul vessel turns grey below the cost of a heal or a spell** (24 with Spell Twister).
 - **Text is easier to read**: light text gets a dark outline, and the Geo count is a size larger.
