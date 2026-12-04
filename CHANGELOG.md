@@ -57,6 +57,17 @@ Gameplay:
   NailSlash does, and a down-slash bounces off it unless the object's NonBouncer is on (plants, levers, poles).
 - **False Knight's falling barrels can be hit back**: they listen for the nail with a trigger on the hero-attack layer,
   which the nail's own layer didn't reach, so the nail went through them.
+- **The City of Tears lifts can be walked into again.** Each has an "Enemy Block" box with `IgnoreHeroCollision`: it
+  keeps enemies out of the lift and lets the Knight through, but it was solid to him as well.
+- **Cutscenes with a video no longer freeze the game**: Hornet at the City of Tears fountain, the Nailsmith, the three
+  nailmasters, Salubra's blessing and the Dream Guardians. Their scripts start a video and wait for it to end; the
+  port has no video player, so the screen stayed blanked with no control. The video is skipped and the scene goes on.
+- **No more black screen on the way up to the Nailsmith** (Ruins1_04). An inverse remasker there shows black covers
+  over the room while the Knight is in the hidden passage below; its trigger hangs under a turned, unevenly scaled
+  parent, and the scene extractor (adding angles, multiplying scales) put the trigger over the climb instead.
+  `tools/hk_extract_room.py` now composes the full matrices, as Unity does. That also moves mask triggers in
+  Abyss_19, Fungus3_39 and Waterways_07. **Data:** `tools/build.sh --only install` rewrites the room masks (the HD
+  copy shares those files).
 - **Greenpath's acid-lake vine platform floats again** (Fungus1_07): cut down, it sank through the acid to the bottom
   of the room. `VinePlatform.acidLander` stops it at `acidTargetY` with its splash, ready to be walked on.
 - **Charms, the City Crest and other shiny pickups** are drawn 1.5x larger on the standard version, as the Geo is.

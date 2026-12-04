@@ -754,6 +754,19 @@ static StaticVar *svar(const char *n, bool make) {
     if (!make || nsvars >= 32) return NULL;
     StaticVar *v = &svars[nsvars++]; memset(v, 0, sizeof *v); snprintf(v->name, sizeof v->name, "%s", n); return v;
 }
+// Pre-rendered cutscenes (Hornet at the City of Tears fountain, the Nailsmith, the three nailmasters, Salubra's
+// blessing, the Dream Guardians): the port has no video player, and the script that starts one waits for CINEMATIC
+// END, which never came - the screen stayed blanked with no control, a freeze. A started video now reports itself
+// finished on the next frame (the game's CinematicPlayer, a global object, isn't in the port either).
+static bool video_call(Fsm *f, const char *fn) {
+    if (!strcmp(fn, "TriggerStartVideo") || !strcmp(fn, "StartVideo")) {
+        hk_log("cinematic: no video player, skipped (%s)", f && f->owner ? f->owner->name : "?");
+        fsm_broadcast_delayed(f, "CINEMATIC END", 0.0f);
+        return true;
+    }
+    return !strcmp(fn, "TriggerStopVideo") || !strcmp(fn, "StopVideo");
+}
+
 /* ---------------- C# methods called from FSMs (CallMethodProper / SendMessage) ---------------- */
 typedef struct { int i; float f; bool b; const char *s; UObj *go; bool set; } MArg;
 static MArg marg_val(Fsm *f, JVal *v) {      // a literal or {"var": name}
@@ -1405,7 +1418,8 @@ void act_enter(Fsm *f, FsmAct *a) {
         JVal *fc = praw(a, "functionCall"); const char *fn = fc ? jstr(jget(fc, "function"), "") : "";
         o = GO("gameObject");
         MArg a0 = marg_fc(f, fc), none = { 0 };
-        if (!strcmp(fn, "FreezeMoment")) game_freeze(0.05f);
+        if (video_call(f, fn)) { }
+        else if (!strcmp(fn, "FreezeMoment")) game_freeze(0.05f);
         else if (!strcmp(fn, "flashInfected") || !strcmp(fn, "flashInfectedLong") || !strcmp(fn, "flashWhiteLong") || !strcmp(fn, "flashFocusHeal") ||
                  !strcmp(fn, "flashHealBlue") || !strcmp(fn, "flashSporeQuick") || !strcmp(fn, "flashDungQuick") || !strcmp(fn, "FlashingSuperDash")) { if (o) o->flash = 0.12f; }
         else if (o && o == uo_hero()) call_method(f, o, "HeroController", fn, a0, none, NULL);
@@ -1740,7 +1754,8 @@ void act_enter(Fsm *f, FsmAct *a) {
     case A_SetGameObjectSelf: setgo(VAR("variable"), GO("gameObject")); FIN(); break;
     case A_SendMessageV2: { JVal *fc = praw(a, "functionCall"); const char *fn = fc ? jstr(jget(fc, "function"), "") : ""; o = GO("gameObject");
         MArg a0 = marg_fc(f, fc), none = { 0 };
-        if (o && o == uo_hero()) call_method(f, o, "HeroController", fn, a0, none, NULL);
+        if (video_call(f, fn)) { }
+        else if (o && o == uo_hero()) call_method(f, o, "HeroController", fn, a0, none, NULL);
         else if (o && o == uo_global("GameManager")) call_method(f, o, "GameManager", fn, a0, none, NULL);
         if (!PB("everyFrame", false)) FIN(); break; }
     case A_SpawnObjectFromGlobalPoolOverTime: a->t0 = 0; break;

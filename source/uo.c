@@ -1234,9 +1234,11 @@ static bool tboxSoft[MAX_TBOX];        // Soft Terrain (layer 25): blocks the Kn
                                        // solid colliders on Hero Detector (13): the shade gates' "solid", the Husk Guards'
                                        // "Hero Solid", the Dream Fall Catcher's floor (the Player layer collides with 13)
 static bool tboxHero[MAX_TBOX];        // layer 13: only the Knight's own movement and contact checks see it (uo_hero_query)
+static bool tboxNoHero[MAX_TBOX];      // IgnoreHeroCollision (Physics2D.IgnoreCollision with the Knight's collider): blocks
+                                       // enemies, not him - the City of Tears lifts' "Enemy Block", which kept him out of them
 bool uo_hero_query;
 static UObj *terrainIgnore;
-#define TBOX_SKIP(i) (tboxOwner[i] == terrainIgnore || (tboxSoft[i] && terrainIgnore) || (tboxHero[i] && !uo_hero_query))   /* terrainIgnore set: an enemy body is moving */
+#define TBOX_SKIP(i) (tboxOwner[i] == terrainIgnore || (tboxSoft[i] && terrainIgnore) || (tboxHero[i] && !uo_hero_query) || (tboxNoHero[i] && uo_hero_query))   /* terrainIgnore set: an enemy body is moving */
 static void refresh_terrain(void) {
     ntbox = 0;
     for (int i = 0; i < nobjs && ntbox < MAX_TBOX; i++) {
@@ -1245,7 +1247,10 @@ static void refresh_terrain(void) {
         for (int k = 0; k < o->ncol && ntbox < MAX_TBOX; k++) {
             UCol *c = &o->col[k];
             if (!c->en || c->trig) continue;
-            if (uo_col_aabb(o, c, &tbox[ntbox][0], &tbox[ntbox][1], &tbox[ntbox][2], &tbox[ntbox][3])) { tboxSoft[ntbox] = o->layer != 8; tboxHero[ntbox] = o->layer == 13; tboxOwner[ntbox++] = o; }
+            if (uo_col_aabb(o, c, &tbox[ntbox][0], &tbox[ntbox][1], &tbox[ntbox][2], &tbox[ntbox][3])) {
+                if (!o->ignHero) o->ignHero = uo_comp_by_cls(o, "IgnoreHeroCollision") ? 2 : 1;
+                tboxSoft[ntbox] = o->layer != 8; tboxHero[ntbox] = o->layer == 13; tboxNoHero[ntbox] = o->ignHero == 2; tboxOwner[ntbox++] = o;
+            }
         }
     }
 #ifdef __HOST__

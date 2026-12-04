@@ -55,16 +55,23 @@ class Scene:
         p, s, q = f3(t["m_LocalPosition"]), f3(t["m_LocalScale"]), f3(t["m_LocalRotation"])
         a = math.atan2(2 * (q["w"] * q["z"] + q["x"] * q["y"]), 1 - 2 * (q["y"] ** 2 + q["z"] ** 2))
         par = t["m_Father"]["fileID"]
+        ca, sa = math.cos(a), math.sin(a)
+        L = (ca * s["x"], -sa * s["y"], sa * s["x"], ca * s["y"])       # this level's rotation * scale (2x2, row-major)
         if par in self.tr:
             P = self.world(par)
-            ca, sa = math.cos(P["a"]), math.sin(P["a"])
-            lx, ly = p["x"] * P["sx"], p["y"] * P["sy"]
-            r = dict(x=P["x"] + ca * lx - sa * ly, y=P["y"] + sa * lx + ca * ly,
+            M = P["m"]
+            # Unity composes the full matrices: under a parent scaled unevenly, a child turned 90 degrees has its x and y
+            # scales swapped (adding angles and multiplying scales got that wrong: Ruins1_04's inverse remasker trigger
+            # landed over the climb to the Nailsmith instead of the hidden passage, and blacked the screen out there)
+            m = (M[0] * L[0] + M[1] * L[2], M[0] * L[1] + M[1] * L[3], M[2] * L[0] + M[3] * L[2], M[2] * L[1] + M[3] * L[3])
+            wa = P["a"] + a
+            cw, sw = math.cos(wa), math.sin(wa)
+            r = dict(x=P["x"] + M[0] * p["x"] + M[1] * p["y"], y=P["y"] + M[2] * p["x"] + M[3] * p["y"],
                      z=P["z"] + p["z"] * abs(P["sz"]), sz=P["sz"] * s["z"],
-                     a=P["a"] + a, sx=P["sx"] * s["x"], sy=P["sy"] * s["y"],
-                     active=P["active"] and self.active_self(tid))
+                     a=wa, sx=cw * m[0] + sw * m[2], sy=-sw * m[1] + cw * m[3],     # lossy scale: the world rotation taken out
+                     m=m, active=P["active"] and self.active_self(tid))
         else:
-            r = dict(x=p["x"], y=p["y"], z=p["z"], sz=s["z"], a=a, sx=s["x"], sy=s["y"], active=self.active_self(tid))
+            r = dict(x=p["x"], y=p["y"], z=p["z"], sz=s["z"], a=a, sx=s["x"], sy=s["y"], m=L, active=self.active_self(tid))
         self._w[tid] = r
         return r
 
@@ -80,6 +87,9 @@ class Scene:
 
     @staticmethod
     def xf(W, ox, oy):
+        if "m" in W:
+            m = W["m"]
+            return (W["x"] + m[0] * ox + m[1] * oy, W["y"] + m[2] * ox + m[3] * oy)
         ca, sa = math.cos(W["a"]), math.sin(W["a"])
         lx, ly = ox * W["sx"], oy * W["sy"]
         return (W["x"] + ca * lx - sa * ly, W["y"] + sa * lx + ca * ly)
