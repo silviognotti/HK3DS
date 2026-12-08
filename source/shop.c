@@ -113,9 +113,11 @@ void shop_setup(UObj *menu) {         // uo: a "Shop Menu" with shop_control
 void shop_reset(void) { memset(&S, 0, sizeof S); }
 bool shop_busy(void) { return S.open || S.a > 0.01f; }
 
-static bool spawn_hud(const char *guid8, const char *fsmName, const char *var, int value) {
+// a HUD prefab of the shop's room by name (its guid changes with every export), or by the guid of the first exports
+static bool spawn_hud(const char *name, const char *guid8, const char *fsmName, const char *var, int value) {
     int ti = -1;
-    for (int i = 0; i < uo_template_count(); i++) { const char *k = uo_template_key(i); if (k && !strncmp(k, guid8, 8)) ti = i; }
+    for (int i = 0; i < uo_template_count() && ti < 0; i++) { const char *n = uo_template_name(i); if (n && !strcmp(n, name)) ti = i; }
+    for (int i = 0; i < uo_template_count() && ti < 0; i++) { const char *k = uo_template_key(i); if (k && !strncmp(k, guid8, 8)) ti = i; }
     if (ti < 0) return false;
     UObj *o = uo_spawn(ti, 0, 0, 0);
     if (o && fsmName) { Fsm *f = fsm_find_on(o, fsmName); FVar *v = f ? fsm_var(f, var) : NULL; if (v) v->i = value; }
@@ -136,12 +138,12 @@ static void buy(Item *it) {
     }
     switch (fi(f, "specialType")) {
     case 1:     // the Heart Piece prefab animates the mask shard and raises maxHealth itself
-            if (!spawn_hud("2b511f8c", NULL, NULL, 0)) { int hp = pd_int("heartPieces") + 1; if (hp >= 4) { hp = 0; P.maxHealth++; P.health = P.maxHealth; } pd_set_int("heartPieces", hp); }
+            if (!spawn_hud("Heart Piece Instant", "2b511f8c", NULL, NULL, 0)) { int hp = pd_int("heartPieces") + 1; if (hp >= 4) { hp = 0; P.maxHealth++; P.health = P.maxHealth; } pd_set_int("heartPieces", hp); }
             break;
     case 2: { pd_set_int("charmsOwned", pd_int("charmsOwned") + 1); pd_set_bool("hasCharm", true);
               int id = 0; if (!strncmp(b, "gotCharm_", 9)) id = atoi(b + 9);
-              spawn_hud("17764cf4", "Charm Msg", "ID", id); break; }
-    case 3: if (spawn_hud("ac4e22e0", NULL, NULL, 0)) break;
+              spawn_hud("Charm Get Msg", "17764cf4", "Charm Msg", "ID", id); break; }
+    case 3: if (spawn_hud("Vessel Fragment Instant", "ac4e22e0", NULL, NULL, 0)) break;
             { int v = pd_int("vesselFragments") + 1; if (v >= 3) { v = 0; pd_set_int("MPReserveMax", pd_int("MPReserveMax") + 33); } pd_set_int("vesselFragments", v); break; }
     case 8: pd_set_int("charmSlots", pd_int("charmSlots") + 1); break;
     case 9: pd_set_bool("hasMap", true); break;
@@ -274,5 +276,7 @@ void shop_draw(void) {
     if (ci >= 0) spr_draw(&A.hud, A.hud.animFrames[A.hud.anims[ci].first], 290, 226, 0.8f, 0.8f, a);
     font_draw(&A.fontText, g, 302, 218, 1, C2D_Color32f(1, 1, 1, a));
     font_draw(&A.fontText, TR("A Buy   B Leave"), 14, 218, 0.9f, C2D_Color32f(0.7f, 0.7f, 0.75f, a));
-    if (S.thanks > 0) font_draw_centered(&A.fontMenu, lang_get_or_key("SHOP_THANKS", "UI"), 300, 196, 1, C2D_Color32f(1, 1, 1, S.thanks > 1 ? 1 : S.thanks));
+    // the game has no "SHOP_THANKS" text: the bare key was drawn over the description after every purchase
+    const char *thx = lang_get("SHOP_THANKS", "UI");
+    if (S.thanks > 0 && thx) font_draw_centered(&A.fontMenu, thx, 300, 196, 1, C2D_Color32f(1, 1, 1, S.thanks > 1 ? 1 : S.thanks));
 }

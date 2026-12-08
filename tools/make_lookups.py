@@ -181,6 +181,22 @@ def trajan_fonts():
     return sorted(g for g, _ in out)
 
 
+# ---- prefabs the runtime implements itself ----
+# The game spawns these by prefab (CreateObject, SpawnObjectFromGlobalPool); the 3DS code draws them natively and
+# finds them by this export's guids in romfs/text/native_prefabs.txt ("guid kind"): the arrow prompts over doors, signs
+# and NPCs ("Enter", "Listen", "Challenge"...) and the extra area title.
+NATIVE_PREFABS = (('Arrow Prompt', 'prompt'), ('Arrow Prompt New', 'prompt'), ('Area Title Extra', 'areatitle'))
+
+def native_prefabs():
+    out = []
+    for name, kind in NATIVE_PREFABS:
+        rx = re.compile(re.escape(name) + r'(_\d+)?\.prefab$')      # AssetRipper numbers prefabs that share a name
+        gs = sorted(g for g, p in metamap('GameObject').items() if rx.fullmatch(os.path.basename(p)))
+        if not gs: note(f'prefab "{name}": not found in ex/GameObject', True)
+        out += [(g, kind) for g in gs]
+    return out
+
+
 def main():
     if not os.path.isdir(f'{EX}/MonoBehaviour'): sys.exit(f'no export at {EX} (HKDATA: the folder that holds ex/)')
     os.makedirs(LOOKUPS, exist_ok=True)
@@ -195,6 +211,7 @@ def main():
     if not ids['vignette']: note('vignette_large_v01: no such sprite in ex/Sprite', True)
     if not ids['herolight']: note('the HeroLight sprite (haze2): not found', True)
     json.dump(ids, open(f'{LOOKUPS}/export_ids.json', 'w'), indent=1, sort_keys=True)
+    open(f'{LOOKUPS}/native_prefabs.txt', 'w').write(''.join(f'{g} {k}\n' for g, k in native_prefabs()))
     print(f'written to {LOOKUPS}')
     if problems:
         print(f'\n{len(problems)} warning(s):'); [print('  ' + p) for p in problems]

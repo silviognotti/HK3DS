@@ -68,6 +68,19 @@ Gameplay:
   `tools/hk_extract_room.py` now composes the full matrices, as Unity does. That also moves mask triggers in
   Abyss_19, Fungus3_39 and Waterways_07. **Data:** `tools/build.sh --only install` rewrites the room masks (the HD
   copy shares those files).
+- **The Nailsmith's hut can be entered.** Its door's TransitionPoint names "Room_nailmsith" (the game's own typo;
+  the door's script has the right name). `tools/data/door_targets.txt` now overrides a door whose target isn't a room,
+  and exits find their room in any letter case as Unity does. That also opens the Overgrown Mound's door
+  (Room_Fungus_Shaman), Grimm's tent in Dirtmouth and the way from the Black Egg's core back to its atrium.
+  **Data:** `tools/build.sh --only install` relinks the exits.
+- **Arrow prompts show again** ("Challenge" at the Mantis Lords and others), as do the area titles 22 rooms raise
+  from a script (the stag stations among them). The runtime draws these prefabs itself and knew them only by the
+  guids of the first exports;
+  the `lookups` step now lists this export's (`native_prefabs.txt`, copied into the game data by `gamedata`).
+  Without the prompt there was no sign of where to press Up. **Data:** `tools/build.sh --only lookups`, then
+  `--only gamedata` and `--only compile` (with `--hd`, also `--only hd_compile`).
+- **Buying a Mask Shard or Vessel Fragment plays its animation again** (the shop finds those prefabs by name), and
+  the shop no longer shows a bare `SHOP_THANKS` after a purchase.
 - **Greenpath's acid-lake vine platform floats again** (Fungus1_07): cut down, it sank through the acid to the bottom
   of the room. `VinePlatform.acidLander` stops it at `acidTargetY` with its splash, ready to be walked on.
 - **Charms, the City Crest and other shiny pickups** are drawn 1.5x larger on the standard version, as the Geo is.

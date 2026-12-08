@@ -638,10 +638,26 @@ static const char *prefab_guid(Fsm *f, FsmAct *a, const char *key) {
     JVal *p = jget(v, "prefab");
     return p && p->t == J_STR ? p->s : NULL;
 }
+// AssetRipper gives prefabs new guids on every export, so the build lists this export's (tools/make_lookups.py:
+// romfs/text/native_prefabs.txt, "guid kind"); data without the list falls back to the guids of the first exports
+static char nativeGuid[12][33], nativeKind[12]; static int nNative = -1;
+static char native_kind(const char *guid) {
+    if (nNative < 0) {
+        nNative = 0; FILE *fp = fopen("romfs:/text/native_prefabs.txt", "rb"); char ln[96], g[40], k[24];
+        while (fp && nNative < 12 && fgets(ln, sizeof ln, fp))
+            if (sscanf(ln, "%39s %23s", g, k) == 2) { snprintf(nativeGuid[nNative], 33, "%s", g); nativeKind[nNative++] = k[0]; }
+        if (fp) fclose(fp);
+    }
+    for (int i = 0; i < nNative; i++) if (!strcmp(guid, nativeGuid[i])) return nativeKind[i];
+    if (!strncmp(guid, "b76d47fb", 8) || !strncmp(guid, "f5d6f4fe", 8)) return 'p';
+    if (!strncmp(guid, "d4ba7079", 8) || !strncmp(guid, "c5f862c8", 8)) return 'a';
+    return 0;
+}
 static UObj *native_spawn(const char *guid, float x, float y) {
     if (!guid) return NULL;
-    if (!strncmp(guid, "b76d47fb", 8) || !strncmp(guid, "f5d6f4fe", 8)) return prompt_create(x, y);       // Arrow Prompt (New)
-    if (!strncmp(guid, "d4ba7079", 8) || !strncmp(guid, "c5f862c8", 8)) {                                   // Area Title (Extra)
+    char k = native_kind(guid);
+    if (k == 'p') return prompt_create(x, y);       // Arrow Prompt (New): "Enter", "Listen", "Challenge"...
+    if (k == 'a') {                                 // Area Title (Extra)
         UObj *at = uo_global("AreaTitle"); if (at) uo_set_active(at, true); return at;
     }
     return NULL;

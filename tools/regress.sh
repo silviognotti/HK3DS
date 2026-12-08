@@ -11,8 +11,11 @@ run() {   # run <name> <HK_START> <script> [extra env...]: leaves the log in $W/
 check() { if eval "$2"; then echo "PASS $1"; else echo "FAIL $1"; fails=$((fails+1)); fi; }
 
 # exits: every gate whose destination is installed has its target
-n=$(CHECK_ONLY=1 python3 "$H/tools/fill_gate_targets.py" "$H/romfs/rooms" "$B" | awk '{print $2}')
+n=$(CHECK_ONLY=1 python3 "$H/tools/fill_gate_targets.py" "$H/romfs/rooms" "$B" | awk '/^filled/ {print $2}')
 check "all room exits linked ($n missing)" '[ "$n" = 0 ]'
+# and none leads to a room that doesn't exist (the Nailsmith's door names "Room_nailmsith": tools/data/door_targets.txt)
+nb=$(CHECK_ONLY=1 python3 "$H/tools/fill_gate_targets.py" "$H/romfs/rooms" "$B" | grep -c "^no such room")
+check "no exit leads to a missing room ($nb)" '[ "$nb" = 0 ]'
 
 # pack_objs.py writes a fresh <Room>.obj: a room with object particle art (<Room>_pto.spr) whose .obj has no particle
 # systems was packed again without tools/obj_particles.py (Fungoons' gas went invisible that way)
@@ -281,6 +284,13 @@ check "Failed Champion beaten, the Knight wakes in the Crossroads" 'grep -q "\[p
 # Egg Temple; Salubra sells a charm once inside
 run salubra "Crossroads_04 144.06 11.9" "120:;1:UP;600:"
 check "Salubra's door opens her shop" 'grep -q "enter_room(Room_Charm_Shop, left1)" $W/salubra/log'
+# the Nailsmith's hut: its door's TransitionPoint names "Room_nailmsith" (the game's own typo; its script has the name)
+run nailsmith "Ruins1_04 38.4 36.0" "150:;1:UP;400:"
+check "the Nailsmith's door opens his hut" 'grep -q "enter_room(Room_nailsmith, left1)" $W/nailsmith/log'
+# arrow prompts ("Challenge", "Enter"...) are prefabs the runtime draws itself, found by this export's guids
+# (romfs/text/native_prefabs.txt): the Mantis Lords' challenge shows its prompt and starts the fight
+run mantis "Fungus2_15 30 7" "200:;1:UP;300:"
+check "the Mantis Lords' challenge prompt shows and starts the fight" 'grep -q "^\[prompt\] arrow prompt" $W/mantis/log && grep -q "Mantis Throne Main: Idle -> Music" $W/mantis/log'
 run temple "Crossroads_02 46.47 4.93" "120:;1:UP;600:"
 check "the Black Egg Temple door opens" 'grep -q "enter_room(Room_temple, left1)" $W/temple/log'
 S=""; for i in $(seq 10); do S="$S;1:A;60:"; done

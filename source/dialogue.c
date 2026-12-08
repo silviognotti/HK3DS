@@ -311,6 +311,7 @@ UObj *prompt_create(float wx, float wy) {
     static const char *n[] = { "Prompt Name" }; static const VType t[] = { V_STRING };
     Fsm *f = fsm_create_vars("Prompt Control", o, n, t, 1);
     o->fsm = realloc(o->fsm, (o->nfsm + 1) * sizeof(Fsm *)); o->fsm[o->nfsm++] = f;
+    if (getenv("HK_FSMTRACE")) fprintf(stderr, "[prompt] arrow prompt at (%.1f, %.1f)\n", wx, wy);
     return o;
 }
 

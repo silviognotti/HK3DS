@@ -152,6 +152,7 @@ int uo_sprite_frame(const char *guid);           // room sprite frame of a Sprit
 JVal *uo_template_objects(int ti);
 int uo_template_count(void);
 const char *uo_template_key(int ti);
+const char *uo_template_name(int ti);     // the prefab's name ("Heart Piece Instant")
 JVal *uo_comp_fields(UObj *o, const char *cls);   // serialized fields of a MonoBehaviour on o (or a child)
 void uo_set_text(UObj *o, const char *text);
 

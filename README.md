@@ -106,7 +106,7 @@ What the steps do:
 | Step | What it makes |
 |---|---|
 | `index` | indexes of your export that the converters read (`tools/index_export.py`, `alpha_cache.py`, `match_textures.py`) |
-| `lookups` | the tables that go by asset IDs, found again in your export by name (`tools/make_lookups.py`, into `hkdata/lookups/`): music and ambience cues, state machine templates, lit and glow materials, a few sprites. AssetRipper gives assets new IDs on every export, so these can't come with the repository. Check the `WARNING` lines in `work/logs/lookups.log` |
+| `lookups` | the tables that go by asset IDs, found again in your export by name (`tools/make_lookups.py`, into `hkdata/lookups/`): music and ambience cues, state machine templates, lit and glow materials, a few sprites, the prompts the game draws itself. AssetRipper gives assets new IDs on every export, so these can't come with the repository. Check the `WARNING` lines in `work/logs/lookups.log` |
 | `objects` | every room's live objects: enemies, NPCs, levers, their state machines and the prefabs they spawn (`build_objs.py`); the Knight's own (`build_knight.py`) |
 | `rooms` | every room's collision, exits and baked parallax art (`build_room.py`); the slowest step |
 | `install` | the rooms in `romfs/rooms/`: compressed, with camera locks, secret masks and linked exits |

@@ -719,6 +719,7 @@ static Tmpl *tmpl_at(int ti) { int b = ti / TMPL_BANK, i = ti % TMPL_BANK; retur
 JVal *uo_template_objects(int ti) { Tmpl *t = tmpl_at(ti); return t ? t->objects : NULL; }
 int uo_template_count(void) { return banks[0].ntmpl; }
 const char *uo_template_key(int ti) { Tmpl *t = tmpl_at(ti); return t ? t->key : NULL; }
+const char *uo_template_name(int ti) { Tmpl *t = tmpl_at(ti); return t ? t->name : NULL; }
 JVal *uo_comp_fields(UObj *o, const char *cls) {
     for (UObj *q = o; q; q = q->child) {       // the object itself, then down its first children
         for (int k = 0; k < q->ncomp; k++) if (q->comp[k].cls && !strcmp(q->comp[k].cls, cls)) return q->comp[k].f;
