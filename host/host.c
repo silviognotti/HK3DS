@@ -24,6 +24,10 @@ long host_frame(void) { return frameNo; }
 static u32 keysNow, keysPrev;
 static char *script; static int segFrames[4096]; static u32 segKeys[4096]; static int nseg; static long totalFrames;
 static long shots[256]; static int nshots;
+// HK_REC="from:to:step" with HK_RAW=<file or fifo>: every step-th frame in [from, to) as raw RGB (both screens side by
+// side, (TOPW + 320) x 240), for making videos with ffmpeg
+static long recFrom = -1, recTo = -1, recStep = 1; static FILE *recFp;
+static int rec_frame(long f) { return recFp && f >= recFrom && f < recTo && (f - recFrom) % recStep == 0; }
 static const char *outDir = "shots";
 
 FILE *host_open_mapped(const char *p, const char *m) {
@@ -72,6 +76,10 @@ static void init_script(void) {
     const char *sh = getenv("HK_SHOTS");
     if (sh) { char *t = strdup(sh); for (char *x = strtok(t, ","); x && nshots < 256; x = strtok(NULL, ",")) shots[nshots++] = atol(x); }
     if (getenv("HK_OUT")) outDir = getenv("HK_OUT");
+    if (getenv("HK_REC") && getenv("HK_RAW")) {
+        sscanf(getenv("HK_REC"), "%ld:%ld:%ld", &recFrom, &recTo, &recStep); if (recStep < 1) recStep = 1;
+        recFp = fopen(getenv("HK_RAW"), "wb");
+    }
     mkdir(outDir, 0777);
 }
 
@@ -134,7 +142,7 @@ extern double g_fill, g_fillTiles;
 void C3D_FrameBegin(int f) {
     (void)f;
     skipDraw = 0;
-    if (getenv("HK_FAST")) { skipDraw = 1; for (int i = 0; i < nshots; i++) if (shots[i] == frameNo) skipDraw = 0; }
+    if (getenv("HK_FAST")) { skipDraw = !rec_frame(frameNo); for (int i = 0; i < nshots; i++) if (shots[i] == frameNo) skipDraw = 0; }
 }
 
 // game code asks for shots from now on (every `every` frames, `count` of them): a test can catch a moment whose frame
@@ -150,6 +158,16 @@ void host_write_top_png(const char *path) {
     for (int y = 0; y < 240; y++) for (int x = 0; x < TOPW; x++) for (int c = 0; c < 3; c++) {
         float v = fbTop[y][x][c]; out[(y * TOPW + x) * 3 + c] = (u8)(v < 0 ? 0 : v > 1 ? 255 : v * 255); }
     stbi_write_png(path, TOPW, 240, 3, out, TOPW * 3);
+}
+static void write_raw(void) {
+    enum { OW = TOPW + 320 };
+    static u8 out[240 * OW * 3];
+    for (int y = 0; y < 240; y++) for (int x = 0; x < OW; x++) {
+        float *p = x < TOPW ? fbTop[y][x] : fbBot[y][x - TOPW];
+        for (int c = 0; c < 3; c++) { float v = p[c]; out[(y * OW + x) * 3 + c] = (u8)(v < 0 ? 0 : v > 1 ? 255 : v * 255); }
+    }
+    fwrite(out, 1, sizeof out, recFp);
+    if (frameNo + recStep >= recTo) fflush(recFp);
 }
 static void save_png(void) {
     char path[256];
@@ -173,6 +191,7 @@ void C3D_FrameEnd(int f) {
         if (fn % 60 == 0) { double S = TOPW * 240.0; fprintf(stderr, "[fill] frame %ld overdraw avg %.2f (tiles %.2f) max %.2f\n", frameNo, fs / fn / S, ft / fn / S, fm / S); fs = ft = fm = 0; fn = 0; } }
     g_fill = g_fillTiles = 0;
     for (int i = 0; i < nshots; i++) if (shots[i] == frameNo) save_png();
+    if (rec_frame(frameNo)) write_raw();
     frameNo++;
 }
 
@@ -234,8 +253,11 @@ bool C2D_DrawImageAt(C2D_Image img, float x, float y, float depth, const C2D_Ima
     float x0 = x, x1 = x + fabsf(w), y0 = y, y1 = y + fabsf(h);
     float tc[4] = { 1, 1, 1, 1 }; float bl = 0;
     if (tint) { u32 c = tint->corners[0].color; tc[0] = (c & 255) / 255.f; tc[1] = (c >> 8 & 255) / 255.f; tc[2] = (c >> 16 & 255) / 255.f; tc[3] = (c >> 24) / 255.f; bl = tint->corners[0].blend; }
-    for (int py = (int)floorf(y0); py < (int)ceilf(y1); py++) {
-        for (int px = (int)floorf(x0 * XK); px < (int)ceilf(x1 * XK); px++) {
+    int SW = curScreen ? 320 : TOPW;      // only the on-screen part (a room layer's quad can be many screens wide)
+    int ya = (int)floorf(y0), yb = (int)ceilf(y1), xa = (int)floorf(x0 * XK), xb = (int)ceilf(x1 * XK);
+    if (ya < 0) ya = 0; if (yb > 240) yb = 240; if (xa < 0) xa = 0; if (xb > SW) xb = SW;
+    for (int py = ya; py < yb; py++) {
+        for (int px = xa; px < xb; px++) {
             float fx = ((px + 0.5f) / XK - x) / fabsf(w), fy = (py + 0.5f - y) / fabsf(h);
             if (w < 0) fx = 1 - fx;      // flipped texture
             if (h < 0) fy = 1 - fy;
@@ -274,8 +296,11 @@ bool C2D_DrawImage(C2D_Image img, const C2D_DrawParams *pr, const C2D_ImageTint 
     for (int i = 0; i < 4; i++) { float X = qx[i] * cs - qy[i] * sn + pr->pos.x, Y = qx[i] * sn + qy[i] * cs + pr->pos.y; if (X < mnx) mnx = X; if (X > mxx) mxx = X; if (Y < mny) mny = Y; if (Y > mxy) mxy = Y; }
     float tc[4] = { 1, 1, 1, 1 }; float bl = 0;
     if (tint) { u32 c = tint->corners[0].color; tc[0] = (c & 255) / 255.f; tc[1] = (c >> 8 & 255) / 255.f; tc[2] = (c >> 16 & 255) / 255.f; tc[3] = (c >> 24) / 255.f; bl = tint->corners[0].blend; }
-    for (int py = (int)floorf(mny); py < (int)ceilf(mxy); py++)
-        for (int px = (int)floorf(mnx * XK); px < (int)ceilf(mxx * XK); px++) {
+    int SW = curScreen ? 320 : TOPW;
+    int ya = (int)floorf(mny), yb = (int)ceilf(mxy), xa = (int)floorf(mnx * XK), xb = (int)ceilf(mxx * XK);
+    if (ya < 0) ya = 0; if (yb > 240) yb = 240; if (xa < 0) xa = 0; if (xb > SW) xb = SW;
+    for (int py = ya; py < yb; py++)
+        for (int px = xa; px < xb; px++) {
             float dx = (px + 0.5f) / XK - pr->pos.x, dy = py + 0.5f - pr->pos.y;
             float lx = dx * cs + dy * sn + pr->center.x, ly = -dx * sn + dy * cs + pr->center.y;   // inverse rotation
             float fx = lx / w, fy = ly / h;
