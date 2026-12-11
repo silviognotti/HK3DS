@@ -35,6 +35,17 @@ Everything in those rooms runs the game's own scripts (PlayMaker state machines 
 - **Music**: each room's music and ambience follow the game's music cues and music regions.
 - Glow and light sprites are drawn with additive blending, like in the game.
 
+## Fixes in v1.1.3
+- **A Mask Shard bought from Sly could be lost at the next bench** (issue #15). When the shop couldn't find its
+  Heart Piece prefab (builds before v1.1.1's prefab lookup by name), the fourth shard raised `maxHealth` but not
+  `maxHealthBase`, which a bench rebuilds max health from. That path now goes through `AddToMaxHealth` too. To get a
+  lost mask back, change `I maxHealthBase 5` to `6` (or one more than it says) in `SD:/3ds/hk3ds/save1.txt`.
+- **The Moss Prophet's room keeps the camera on the Knight** (issue #16). Its camera-lock zones were stored where the
+  old transform composition put them (the v1.1.1 fix to `tools/hk_extract_room.py`), so the camera held at the room's
+  far left. Six more rooms had zones off: Deepnest_East_09, Greenpath's Fungus1_08, Mines_25 and the Royal
+  Waterways' Waterways_02, _07 and _08. **Data:** `tools/build.sh --only install` rewrites every room's camera locks
+  (`.cam`) with the masks.
+
 ## New in v1.1.2
 - **The prologue** (issue #13): a new game opens as the game's does, with Monomon's "Elegy for Hallownest" fading in
   line by line over the opening piano, timed from the Opening_Sequence scene's own animation. A, B or START skips it.

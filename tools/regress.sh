@@ -139,6 +139,12 @@ check "Gruzzer stays in the room at 20 fps" '[ "$(grep "^\[uo" $W/gruzzer/log | 
 # Sly's shop opens with its stock (and the PC build draws it; the 3DS no longer hides it behind the dimmer)
 run shop "Room_shop 15.6 7.2" "100:;1:UP;200:;1:A;60:;1:A;60:;1:A;60:;1:A;120:" HK_PD="geo=500"
 check "Sly's shop opens with items" 'grep -q "\[shop\] open: [1-9]" $W/shop/log'
+# the fourth Mask Shard bought from Sly is a mask for good: maxHealthBase, which benches rebuild maxHealth from (#15)
+run shard "Room_shop 15.6 7.2" "100:;1:UP;200:;1:A;60:;1:A;60:;1:A;60:;1:A;60:;1:A;700:" HK_PD="geo=2000,heartPieces=3" HK_PDTRACE=1
+check "a fourth Mask Shard from the shop raises maxHealthBase" 'grep -q "\[pd\] maxHealthBase = 6" $W/shard/log'
+# the camera locks' zones where the scene put them: the Moss Prophet's room kept the camera at its far left (#16)
+run mossprophet "Fungus3_39 80.5 6" "200:" HK_TRACE=1 HK_TRACEN=30
+check "the camera follows the Knight in the Moss Prophet's room" 'grep "^t=1[0-9][0-9] " $W/mossprophet/log | head -1 | grep -q "cam=([5-9][0-9]\."'
 
 # Myla: her idle plays from the start (auto-played clips used to sit frozen) and her humming loop runs
 run myla "Crossroads_45 40 4" "300:" HK_LOOPDBG=1 HK_UOTRACE="Miner"

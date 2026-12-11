@@ -138,7 +138,9 @@ static void buy(Item *it) {
     }
     switch (fi(f, "specialType")) {
     case 1:     // the Heart Piece prefab animates the mask shard and raises maxHealth itself
-            if (!spawn_hud("Heart Piece Instant", "2b511f8c", NULL, NULL, 0)) { int hp = pd_int("heartPieces") + 1; if (hp >= 4) { hp = 0; P.maxHealth++; P.health = P.maxHealth; } pd_set_int("heartPieces", hp); }
+            // without the prefab: the fourth shard is a mask (PlayerData.AddToMaxHealth, not just maxHealth, or the next
+            // bench's CharmUpdate takes it away again: issue #15)
+            if (!spawn_hud("Heart Piece Instant", "2b511f8c", NULL, NULL, 0)) { int hp = pd_int("heartPieces") + 1; if (hp >= 4) { hp = 0; game_add_max_health(1); } pd_set_int("heartPieces", hp); }
             break;
     case 2: { pd_set_int("charmsOwned", pd_int("charmsOwned") + 1); pd_set_bool("hasCharm", true);
               int id = 0; if (!strncmp(b, "gotCharm_", 9)) id = atoi(b + 9);
