@@ -12,10 +12,11 @@
 #include "lang.h"
 #include "ach.h"
 #include "menu.h"
+#include "prologue.h"
 #include "room.h"
 #include "version.h"
 
-typedef enum { ST_MENU, ST_FADE_TO_GAME, ST_GAME } State;
+typedef enum { ST_MENU, ST_FADE_TO_GAME, ST_PROLOGUE, ST_GAME } State;
 
 // the game data (v1.1): the data file on the SD card, mounted as romfs:/; else the program's own RomFS (a full CIA or
 // .3dsx with the data inside). Returns where it came from, or NULL when neither has it.
@@ -37,6 +38,18 @@ static const char *data_mount(void) {
         romfsUnmount("romfs");
     }
     return NULL;
+#endif
+}
+
+// a new game opens with the prologue, unless a test start goes straight to a room (sdmc:/3ds/hk3ds/test_start.txt;
+// on the PC build, tests run without it unless HK_PROLOGUE is set)
+static bool want_prologue(void) {
+#ifdef __HOST__
+    return getenv("HK_PROLOGUE") != NULL;
+#else
+    FILE *tf = fopen("sdmc:/3ds/hk3ds/test_start.txt", "rb");
+    if (tf) { fclose(tf); return false; }
+    return true;
 #endif
 }
 
@@ -138,10 +151,12 @@ int main(int argc, char **argv) {
         } else if (st == ST_FADE_TO_GAME) {
             fade += dt * 1.2f;
             if (fade >= 1) {
-                if (pending == MENU_CONTINUE) { if (!game_continue()) game_new(); }
-                else game_new();
-                st = ST_GAME;
+                if (pending == MENU_CONTINUE && game_continue()) st = ST_GAME;
+                else if (want_prologue()) { prologue_start(); st = ST_PROLOGUE; }
+                else { game_new(); st = ST_GAME; }
             }
+        } else if (st == ST_PROLOGUE) {
+            if (prologue_update(dt, down)) { game_new(); st = ST_GAME; }
         } else {
             if (game_update(dt, down, held, up, cp) == 1) { game_end(); st = ST_MENU; menu_enter(); }
         }
@@ -152,11 +167,11 @@ int main(int argc, char **argv) {
         { extern u32 game_clear_color(void); C2D_TargetClear(top, st == ST_GAME ? game_clear_color() : C2D_Color32(0, 0, 0, 255)); }
         C2D_SceneBegin(top);
         gfx_tint_mode(false);
-        if (st == ST_GAME) game_draw_top(); else menu_draw_top();
+        if (st == ST_GAME) game_draw_top(); else if (st == ST_PROLOGUE) prologue_draw_top(); else menu_draw_top();
         if (st == ST_FADE_TO_GAME) C2D_DrawRectSolid(0, 0, 1, TOP_W, TOP_H, C2D_Color32f(0, 0, 0, fade > 1 ? 1 : fade));
         C2D_TargetClear(bot, C2D_Color32(0, 0, 0, 255));
         C2D_SceneBegin(bot);
-        if (st == ST_GAME) game_draw_bottom(); else menu_draw_bottom();
+        if (st == ST_GAME) game_draw_bottom(); else if (st != ST_PROLOGUE) menu_draw_bottom();
         if (st == ST_FADE_TO_GAME) C2D_DrawRectSolid(0, 0, 1, BOT_W, BOT_H, C2D_Color32f(0, 0, 0, fade > 1 ? 1 : fade));
         u64 tDraw = svcGetSystemTick();
         C3D_FrameEnd(0);

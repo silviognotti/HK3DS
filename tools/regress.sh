@@ -291,6 +291,13 @@ check "the Nailsmith's door opens his hut" 'grep -q "enter_room(Room_nailsmith, 
 # (romfs/text/native_prefabs.txt): the Mantis Lords' challenge shows its prompt and starts the fight
 run mantis "Fungus2_15 30 7" "200:;1:UP;300:"
 check "the Mantis Lords' challenge prompt shows and starts the fight" 'grep -q "^\[prompt\] arrow prompt" $W/mantis/log && grep -q "Mantis Throne Main: Idle -> Music" $W/mantis/log'
+# a new game opens with the prologue (Opening_Sequence's 30.8 s), then King's Pass
+run prologue "" "1900:;100:" HK_PROLOGUE=1 HK_SHOTS=700,2130
+check "the prologue plays before King's Pass" 'grep -q "^\[prologue\] start" $W/prologue/log && [ -f $W/prologue/shots/f02130.png ] && grep -q "enter_room(Tutorial_01" $W/prologue/log'
+# the Shade: after a death soul is capped at 66 (soul limiter); beating it gives the Geo back and lifts the cap
+run shade "Town 70 11.4" "60:;1:Y;300:" HK_SHADE="1.3 230 1" HK_SOUL=99
+check "the soul limiter caps soul at 66 while the Shade lives" 'grep -q "^\[soul\] limiter on, soul 66" $W/shade/log'
+check "beating the Shade gives its Geo back and lifts the soul limiter" 'grep -q "^\[shade\] killed: 230 geo back" $W/shade/log && grep -q "^\[soul\] limiter off" $W/shade/log'
 run temple "Crossroads_02 46.47 4.93" "120:;1:UP;600:"
 check "the Black Egg Temple door opens" 'grep -q "enter_room(Room_temple, left1)" $W/temple/log'
 S=""; for i in $(seq 10); do S="$S;1:A;60:"; done

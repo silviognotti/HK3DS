@@ -174,6 +174,7 @@ void game_add_max_health(int n);
 void game_charm_update(void);
 int  game_absorb_blue(int amount);
 void game_add_soul(int n);
+int game_soul_cap(void);         // 99, or 66 while the soul limiter is on (after a death, until the Shade is beaten)
 void game_hud_out(bool out);         // HUD Canvas OUT / IN (dialogue)
 bool game_is_paused(void);
 void game_set_bench_respawn(void);    // HeroController.SetBenchRespawn: the nearest bench / respawn marker

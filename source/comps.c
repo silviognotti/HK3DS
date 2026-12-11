@@ -229,7 +229,7 @@ bool hm_hit(UObj *o, int damage, float direction, AttackType type, float magnitu
     uo_send_event(o, "HIT");
     uo_send_event(o, "TOOK DAMAGE");
     recoil_by_direction(o, dir, magnitude);
-    if ((type == ATK_NAIL) && h->enemyType != 3 && h->enemyType != 6) { P.soul += charm_soul_per_hit(11); if (P.soul > 99) P.soul = 99; }
+    if ((type == ATK_NAIL) && h->enemyType != 3 && h->enemyType != 6) { P.soul += charm_soul_per_hit(11); if (P.soul > game_soul_cap()) P.soul = game_soul_cap(); }
     // hit effects: flash + damage sound + IHitEffectReciever (InfectedEnemyEffects / EnemyHitEffects*)
     o->flash = 0.12f;
     if (!comps_hit_effect(o, direction)) sfx_play("enemy_damage", 1.0f);

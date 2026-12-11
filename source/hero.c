@@ -509,7 +509,7 @@ void hero_take_damage(float fromX, int amount, int hazardType) {
         if (getenv("HK_TANK") && P.health < 1) P.health = P.maxHealth;     /* test: hits and recoils happen, the Knight never dies */
 #endif
         P.focusing = false;
-        if (charm_damage_soul()) { P.soul += charm_damage_soul(); if (P.soul > 99) P.soul = 99; }
+        if (charm_damage_soul()) { P.soul += charm_damage_soul(); if (P.soul > game_soul_cap()) P.soul = game_soul_cap(); }
         uo_broadcast("HERO DAMAGED");
         if (P.health == 0) { C->dead = true; SetState(AS_NO_INPUT); ResetMotion(); game_hero_dead(); return; }
         if (hazardType == 2 || hazardType == 3 || hazardType == 5) DieFromHazard();
@@ -1270,7 +1270,7 @@ void hero_set_damage_mode(int m) { P.damageMode = m; }
 void hero_reset_hard_landing(void) { ResetHardLandingTimer(); P.hardLanded = false; }
 void hero_cancel_attack(void) { CancelAttack(); }
 void hero_flip_sprite(void) { FlipSprite(); }
-void hero_set_mp(int v) { P.soul = v < 0 ? 0 : v > 99 ? 99 : v; }
+void hero_set_mp(int v) { int cap = game_soul_cap(); P.soul = v < 0 ? 0 : v > cap ? cap : v; }
 void hero_anim_stop(void) { P.anim.stopped = true; }
 bool hero_anim_done(void) { return P.anim.done; }
 

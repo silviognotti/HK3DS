@@ -35,6 +35,20 @@ Everything in those rooms runs the game's own scripts (PlayMaker state machines 
 - **Music**: each room's music and ambience follow the game's music cues and music regions.
 - Glow and light sprites are drawn with additive blending, like in the game.
 
+## New in v1.1.2
+- **The prologue** (issue #13): a new game opens as the game's does, with Monomon's "Elegy for Hallownest" fading in
+  line by line over the opening piano, timed from the Opening_Sequence scene's own animation. A, B or START skips it.
+  The intro cinematic that follows it in the game is a video, which the port can't play, so King's Pass comes next.
+  `sdmc:/3ds/hk3ds/test_start.txt` skips it as well.
+- **Beating your Shade plays out as in the game** (issue #13). The Shade freezes and shakes, bursts with its glow and
+  the game's two sounds and a camera shake, dark orbs stream into the Knight, and the Geo it held counts up on the HUD
+  (the Hollow Shade Death prefab's `Shade Control`, `Shade Orbs` and `Shade Orb` scripts). It used to vanish with an
+  English "Geo recovered" message.
+- **The soul limiter**: after a death the soul vessel holds only two thirds (66) until the Shade is beaten, as in the
+  game (`StartSoulLimiter` / `EndSoulLimiter`); and the Knight comes back from a death with no soul (`ClearMP`).
+- **Data:** `tools/build.sh --only gamedata` adds the Shade's death animations to `gfx/enemies.spr` and converts the
+  prologue's piano; with `--hd`, also `--only hd_gamedata`. Then `--only compile` (and `--only hd_compile`).
+
 ## Fixes in v1.1.1
 Gameplay:
 - **Brooding Mawlek (the "incubator" in the Forgotten Crossroads) could not be hit without getting hurt** (issue #5).

@@ -12,6 +12,8 @@ ATMOS_LOOPS = ['cave_wind_loop', 'dirtmouth_wind_loop_a', 'dirtmouth_wind_loop_b
                'ruins_rain_indoor_loop', 'ruins_rain_outdoor_loop', 'green_path_atmos_loop', 'fungal_wastes_atmos_loop',
                'fog_canyon_atmos_loop', 'waterways_atmos_loop', 'waterway_waterfall_medium', 'mines_crystal_shimmer_loop',
                'mines_machinery_atmos', 'deepnest_atmos_loop', 'cave_atmos_misc_3']
+# one-off tracks the code plays by name: the prologue's piano (Opening_Sequence)
+EXTRA_TRACKS = ['short_piano_for_opening_text']
 SKIP = re.compile(r'action|tension|drone|epic|inside|mantis|timp|suspence [234]|final stage [2-6]', re.I)
 KEEP = re.compile(r'main|bass|sub|loop', re.I)
 
@@ -54,7 +56,7 @@ def main(outdir, only=None):
         if not sel: continue
         if encode(sel, f'{outdir}/{cue_file(name)}.ogg'): print('music', name, [os.path.basename(s) for s in sel], flush=True)
     if not only:
-        for a in ATMOS_LOOPS:
+        for a in ATMOS_LOOPS + EXTRA_TRACKS:
             src = f'{EX}/AudioClip/{a}.ogg'
             if os.path.exists(src) and encode([src], f'{outdir}/{a}.ogg'): print('atmos', a, flush=True)
 

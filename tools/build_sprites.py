@@ -138,7 +138,7 @@ def build_enemies(out):
                   'Geo ', scale=0.25 * GEO_SCALE_STD if XD == 1 else None)
     s.add_library(f'{GO}/Geo Rocks Green.prefab', None, 'GeoRock ')
     s.add_library(f'{GO}/Chest Anim.prefab', None, 'Chest ')
-    s.add_library(library('Hollow Shade', 'Idle', 'Slash'), ['Idle', 'Fly', 'Slash Antic', 'Slash', 'Death', 'Startle', 'Appear'], 'Shade ')
+    s.add_library(library('Hollow Shade', 'Idle', 'Slash'), ['Idle', 'Fly', 'Slash Antic', 'Slash', 'Death Start', 'Death', 'Death Glow', 'Startle', 'Appear'], 'Shade ')
     s.write(out)
 
 def build_hud(out):

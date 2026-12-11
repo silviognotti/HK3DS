@@ -87,6 +87,7 @@ typedef struct {
 typedef struct { bool alive; float x, y, vx, vy, t; int size; float hh; } Geo;     // size 0 small (1 Geo), 1 medium (5), 2 large (25)
 static void boss_hit(Enemy *en);
 static void shade_hit(void);
+static void soul_limiter(bool on);
 
 typedef struct {
     bool alive;                 // breakables
@@ -174,8 +175,14 @@ static char areaMusic[32];
 static char curGate[32];
 // the Shade: left where the Knight died, holds the lost geo
 static bool hasShade; static char shadeRoom[32]; static float shadeX, shadeY; static int shadeGeo;
-typedef struct { bool active, dying, alert; float x, y, vx, vy, t, flash, atk; int hp, facing, lastSwing; AnimPlayer anim; } Shade;
+typedef struct { bool active, dying, alert, blown; float x, y, vx, vy, t, flash, atk; int hp, facing, lastSwing; AnimPlayer anim, glow; } Shade;
 static Shade SH;
+// its death, as the game's Hollow Shade Death prefab plays it: dark orbs that fly into the Knight (Shade Orb)
+#define MAX_SHADE_ORBS 24
+typedef struct { bool on; float x, y, speed, accel, r; } ShadeOrb;
+static ShadeOrb shadeOrbs[MAX_SHADE_ORBS];
+static int geoHidden;       // Geo already the Knight's but not yet counted up on the HUD (AddGeoQuietly, then AddGeoToCounter)
+static float geoCountT;
 static float dbgDt[60]; static int dbgDtI;
 static bool dbgBoxes;           // draw collision/hitboxes (host HK_BOXES, or 'boxes' in the SD test file)
 
@@ -362,6 +369,12 @@ bool w_raycast(float x, float y, float dx, float dy, float dist, float *hitDist)
 }
 
 /* ---------------- helpers ---------------- */
+static void draw_disc(float cx, float cy, float r, u32 c) {     // a filled circle as a fan of triangles
+    for (int i = 0; i < 12; i++) {
+        float a0 = i * (float)M_PI / 6, a1 = (i + 1) * (float)M_PI / 6;
+        C2D_DrawTriangle(cx, cy, c, cx + cosf(a0) * r, cy + sinf(a0) * r, c, cx + cosf(a1) * r, cy + sinf(a1) * r, c, 0.5f);
+    }
+}
 static float world_to_sx(float x) { return (x - camx) * PPU + TOP_W / 2; }
 static float world_to_sy(float y) { return (camy - y) * PPU + TOP_H / 2; }
 
@@ -635,7 +648,8 @@ static void enter_room(const char *id, const char *gate) {
     {   // SceneManager.Start: the Knight's vignette (Darkness Control) gets the scene's darkness level
         extern void uo_set_darkness(int level); uo_set_darkness(game_darkness_level());
     }
-    memset(&SH, 0, sizeof SH); SH.anim.anim = -1;
+    memset(&SH, 0, sizeof SH); SH.anim.anim = -1; SH.glow.anim = -1;
+    memset(shadeOrbs, 0, sizeof shadeOrbs); geoHidden = 0;      // a death sequence left behind is over
     if (hasShade && !strcmp(shadeRoom, id)) {
         SH.active = true; SH.x = shadeX; SH.y = shadeY; SH.hp = 15; SH.facing = -1;
         anim_play(&SH.anim, &A.enemies, "Shade Idle", true);
@@ -726,6 +740,13 @@ void game_new(void) {
     if (getenv("HK_START")) { char rm[64]; float x, y; if (sscanf(getenv("HK_START"), "%63s %f %f", rm, &x, &y) == 3) {
         char *g = strchr(rm, ':'); if (g) *g++ = 0;     // "Room:gate -1 0" enters through that gate like a real transition
         if (strcmp(rm, R.id) || g) enter_room(rm, g ? g : ""); if (x >= 0) test_place(x, y); } }
+    if (getenv("HK_SHADE")) {     // tests: a Shade "dx geo" right of the Knight, with the soul limiter on (as after a death)
+        float dx = 3; int g = 150, hp = 15; sscanf(getenv("HK_SHADE"), "%f %d %d", &dx, &g, &hp);
+        hasShade = true; snprintf(shadeRoom, sizeof shadeRoom, "%s", R.id); shadeX = P.x + dx; shadeY = P.y + COL_OFF_Y; shadeGeo = g;
+        soul_limiter(true);
+        memset(&SH, 0, sizeof SH); SH.anim.anim = SH.glow.anim = -1;
+        SH.active = true; SH.x = shadeX; SH.y = shadeY; SH.hp = hp; SH.facing = -1; anim_play(&SH.anim, &A.enemies, "Shade Idle", true);
+    }
     if (getenv("HK_FINDWALL")) {   // tests: print right-hand walls 5+ units tall with 3 units of open floor to their left
         int rs = R.res, n = 0;
         for (int cy = rs; cy < R.ch - 6 * rs && n < 40; cy += rs)
@@ -896,7 +917,17 @@ int game_absorb_blue(int amount) {
     int b = amount < blueHealth ? amount : blueHealth;
     blueHealth -= b; return amount - b;
 }
-void game_add_soul(int n) { P.soul += n; if (P.soul > 99) P.soul = 99; }
+// the soul limiter: after a death the vessel holds 66 until the Shade is beaten (PlayerData StartSoulLimiter /
+// EndSoulLimiter: soulLimited, maxMP); the orb shows it by never filling past two thirds (the HUD's "Soul Limiter"
+// sprites are blank in the game)
+int game_soul_cap(void) { return pd_bool("soulLimited") ? 66 : SOUL_MAX; }
+static void soul_limiter(bool on) {
+    pd_set_bool("soulLimited", on); pd_set_int("maxMP", on ? 66 : 99); if (P.soul > game_soul_cap()) P.soul = game_soul_cap();
+#ifdef __HOST__
+    if (getenv("HK_FSMTRACE")) fprintf(stderr, "[soul] limiter %s, soul %d\n", on ? "on" : "off", P.soul);
+#endif
+}
+void game_add_soul(int n) { P.soul += n; if (P.soul > game_soul_cap()) P.soul = game_soul_cap(); }
 int game_soul(void) { return P.soul; }
 void game_hud_out(bool out) { hudOut = out; }
 void game_set_bench_respawn(void) { hasBench = true; strncpy(benchRoom, R.id, 31); benchX = P.x; benchY = P.y; }
@@ -986,7 +1017,8 @@ void game_hero_dead(void) {
     // no Shade, no lost geo, charms keep their state
     dreamDeath = in_dream_zone() && pd_str("dreamReturnScene")[0];
     gg_pantheon_clear();      // dying in a pantheon ends it
-    if (!dreamDeath) { charm_on_death(); hasShade = true; strncpy(shadeRoom, R.id, 31); shadeX = P.x; shadeY = P.y + COL_OFF_Y; shadeGeo = P.geo; }
+    if (!dreamDeath) { charm_on_death(); hasShade = true; strncpy(shadeRoom, R.id, 31); shadeX = P.x; shadeY = P.y + COL_OFF_Y; shadeGeo = P.geo;
+                       soul_limiter(true); }     // Hero Death: StartSoulLimiter
     sfx_play("hero_death_v2", 1.0f);
     shakeT = 0.25f;
 }
@@ -1063,7 +1095,7 @@ static void do_nail_hits(void) {
         if ((fl & 1) && !(P.slashAngle == 270 && (fl & 2))) hitSomething = true;
     }
     if (hitSomething) hero_slash_hit_enemy();      // NailSlash: recoil off what the slash touched
-    if (gainSoul) { P.soul += charm_soul_per_hit(SOUL_PER_HIT); if (P.soul > SOUL_MAX) P.soul = SOUL_MAX; }
+    if (gainSoul) { P.soul += charm_soul_per_hit(SOUL_PER_HIT); if (P.soul > game_soul_cap()) P.soul = game_soul_cap(); }
     if (!hitSomething && P.attackDir == 2) {
         // pogo off spikes
         for (int i = 0; i < R.nents; i++) {
@@ -1436,7 +1468,36 @@ static void update_shade(float dt) {
     if (!SH.active) return;
     anim_update(&SH.anim, dt);
     SH.t += dt; if (SH.flash > 0) SH.flash -= dt;
-    if (SH.dying) { if (SH.anim.done || SH.t > 2) SH.active = false; return; }
+    if (SH.dying) {
+        // Shade Control: "Death Start" with a jitter for 0.5 s, then "Death" and its glow (Blow); the orbs from 1.25 s
+        // for 0.75 s, one or two every 0.075 s within a unit of it; at 2.25 s the Geo counts up (Give Geo)
+        if (!SH.blown && SH.t >= 0.5f) {
+            SH.blown = true; anim_play(&SH.anim, &A.enemies, "Shade Death", true); anim_play(&SH.glow, &A.enemies, "Shade Death Glow", true);
+            shakeT = 0.2f;
+        }
+        if (SH.blown) anim_update(&SH.glow, dt);
+        static float orbClock;
+        if (SH.t >= 1.25f && SH.t < 2.0f) {
+            orbClock += dt;
+            while (orbClock >= 0.075f) {
+                orbClock -= 0.075f;
+                for (int n = 1 + rand() % 2, i = 0; i < MAX_SHADE_ORBS && n > 0; i++) if (!shadeOrbs[i].on) {
+                    ShadeOrb *o = &shadeOrbs[i]; n--;
+                    o->on = true; o->x = SH.x + (rand() % 201 - 100) / 100.0f; o->y = SH.y + (rand() % 201 - 100) / 100.0f;
+                    o->speed = 0; o->accel = 0.1f; o->r = 0.5f + (rand() % 31) / 100.0f;
+                }
+            }
+        } else orbClock = 0;
+        if (geoHidden > 0 && SH.t >= 2.25f) {      // counted up a few at a time, as the HUD's Geo counter does
+            geoCountT += dt;
+            int step = geoHidden > 400 ? 25 : geoHidden > 60 ? 5 : 1;
+            while (geoCountT >= 0.02f && geoHidden > 0) { geoCountT -= 0.02f; geoHidden -= geoHidden < step ? geoHidden : step; }
+        }
+        bool orbs = false;
+        for (int i = 0; i < MAX_SHADE_ORBS; i++) if (shadeOrbs[i].on) orbs = true;
+        if (SH.t > 2.25f && !orbs && geoHidden <= 0) SH.active = false;
+        return;
+    }
     float dx = P.x - SH.x, dy = (P.y + COL_OFF_Y) - SH.y, d = sqrtf(dx * dx + dy * dy) + 1e-3f;
     if (!SH.alert && d < 7) { SH.alert = true; anim_play(&SH.anim, &A.enemies, "Shade Startle", true); }
     if (SH.alert) {
@@ -1458,6 +1519,19 @@ static void update_shade(float dt) {
     }
 }
 
+// the orbs fly at the Knight, faster every frame (FireAtTarget, Accel + 0.07 a frame, at most 30), gone within 0.4
+static void update_shade_orbs(float dt) {
+    float hx = P.x, hy = P.y + COL_OFF_Y;
+    for (int i = 0; i < MAX_SHADE_ORBS; i++) {
+        ShadeOrb *o = &shadeOrbs[i]; if (!o->on) continue;
+        float dx = hx - o->x, dy = hy - o->y, d = sqrtf(dx * dx + dy * dy);
+        if (d < 0.4f) { o->on = false; continue; }
+        o->accel += 0.07f * dt * 60; o->speed += o->accel * dt * 60; if (o->speed > 30) o->speed = 30;
+        float m = o->speed * dt; if (m > d) m = d;
+        o->x += dx / d * m; o->y += dy / d * m;
+    }
+}
+
 static void shade_hit(void) {
     if (!SH.active || SH.dying) return;
     float x0, y0, x1, y1; hero_nail_box(&x0, &y0, &x1, &y1);
@@ -1466,11 +1540,16 @@ static void shade_hit(void) {
     SH.hp -= NAIL_DAMAGE; SH.flash = 0.12f; SH.vx = P.facing * 6; SH.alert = true;
     sfx_play("enemy_damage", 1.0f);
     if (SH.hp <= 0) {
-        SH.dying = true; SH.t = 0;
-        anim_play(&SH.anim, &A.enemies, "Shade Death", true);
-        sfx_play("enemy_death_sword", 1.0f);
-        P.geo += shadeGeo; hasShade = false; shadeGeo = 0;
-        set_message("Geo recovered");
+#ifdef __HOST__
+        if (getenv("HK_FSMTRACE")) fprintf(stderr, "[shade] killed: %d geo back\n", shadeGeo);
+#endif
+        // Death Start: the soul limiter ends, the Geo is given back quietly, two sounds and a camera shake
+        SH.dying = true; SH.blown = false; SH.t = 0; SH.vx = SH.vy = 0; geoCountT = 0;
+        anim_play(&SH.anim, &A.enemies, "Shade Death Start", true);
+        sfx_play("boss_explode_clean", 1.0f); sfx_play("hero_void_scream_spell", 1.0f);
+        shakeT = 0.25f;
+        soul_limiter(false);
+        P.geo += shadeGeo; geoHidden = shadeGeo; hasShade = false; shadeGeo = 0;
     }
 }
 
@@ -1742,7 +1821,7 @@ int game_update(float dt, u32 down, u32 held, u32 up, circlePosition cp) {
         bool wasDead = P.dead;
         if (P.dead) {
             int mh = P.maxHealth, soul = P.soul, geo = P.geo; bool hd = P.hasDash, hw = P.hasWalljump, dj = P.hasDoubleJump;
-            hero_reset(); P.maxHealth = mh; P.health = mh; game_charm_update(); game_max_health(); P.soul = soul; P.geo = keepGeo ? geo : 0; P.hasDash = hd; P.hasWalljump = hw; P.hasDoubleJump = dj;
+            hero_reset(); P.maxHealth = mh; P.health = mh; game_charm_update(); game_max_health(); P.soul = 0; (void)soul; P.geo = keepGeo ? geo : 0; P.hasDash = hd; P.hasWalljump = hw; P.hasDoubleJump = dj;
             keepGeo = false;
             play_knight("Idle", true);
         }
@@ -1886,6 +1965,7 @@ int game_update(float dt, u32 down, u32 held, u32 up, circlePosition cp) {
         uo_update_loops();
 #endif
         update_shade(dt);
+        update_shade_orbs(dt);
         update_geo(dt);
         update_entities(dt);
     }
@@ -2070,9 +2150,22 @@ void game_draw_top(void) {
     uo_draw(camx, camy, 1);
     if (SH.active) {
         int f = anim_cur_frame(&SH.anim);
-        float scx = SH.facing > 0 ? -1 : 1;
-        if (SH.flash > 0) spr_draw_tint(&A.enemies, f, world_to_sx(SH.x), world_to_sy(SH.y), scx, 1, C2D_Color32(255, 255, 255, 255), 0.7f);
-        else spr_draw(&A.enemies, f, world_to_sx(SH.x), world_to_sy(SH.y), scx, 1, 0.9f);
+        float scx = SH.facing > 0 ? -1 : 1, jx = 0, jy = 0;
+        if (SH.dying && !SH.blown) { jx = (rand() % 21 - 10) / 100.0f; jy = (rand() % 21 - 10) / 100.0f; }   // ObjectJitter 0.1
+        bool gone = SH.dying && SH.t >= 2.25f;          // Dissipate: the mesh is hidden
+        if (gone) {}
+        else if (SH.flash > 0) spr_draw_tint(&A.enemies, f, world_to_sx(SH.x + jx), world_to_sy(SH.y + jy), scx, 1, C2D_Color32(255, 255, 255, 255), 0.7f);
+        else spr_draw(&A.enemies, f, world_to_sx(SH.x + jx), world_to_sy(SH.y + jy), scx, 1, 0.9f);
+        if (SH.blown && !SH.glow.done && SH.glow.anim >= 0) {
+            gfx_additive(true);
+            spr_draw(&A.enemies, anim_cur_frame(&SH.glow), world_to_sx(SH.x), world_to_sy(SH.y), 1, 1, 1);
+            gfx_additive(false);
+        }
+    }
+    for (int i = 0; i < MAX_SHADE_ORBS; i++) if (shadeOrbs[i].on) {      // dark orbs with a pale rim
+        float ox = world_to_sx(shadeOrbs[i].x), oy = world_to_sy(shadeOrbs[i].y), r = shadeOrbs[i].r * PPU * 0.22f;
+        draw_disc(ox, oy, r + 1.2f, C2D_Color32(215, 215, 230, 170));
+        draw_disc(ox, oy, r, C2D_Color32(8, 8, 14, 255));
     }
     // the Knight
     {
@@ -2159,7 +2252,7 @@ void game_draw_top(void) {
         }
         int ci = spr_anim(&A.hud, "Coin Idle");
         if (ci >= 0) spr_draw(&A.hud, A.hud.animFrames[A.hud.anims[ci].first], 84, 48, 1, 1, 1);
-        char buf[16]; snprintf(buf, sizeof buf, "%d", P.geo);
+        char buf[16]; snprintf(buf, sizeof buf, "%d", P.geo - (geoHidden > 0 ? geoHidden : 0));
         font_draw(&A.fontText, buf, 95, 38, 1.3f, C2D_Color32(250, 250, 250, 255));     // a size up: the Geo count was hard to read
     }
     uo_draw_hud();
