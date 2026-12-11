@@ -104,12 +104,12 @@ jobs:
           $src = "$env:LOCALAPPDATA\HK3DS\src"
           if (-not (Test-Path "$src\tools\hk3ds_setup.py")) { throw 'the release tools were not installed' }
           $v = (Select-String -Path "$src\source\version.h" -Pattern 'HK3DS_VERSION "(.*)"').Matches[0].Groups[1].Value
-          Write-Output "tools from the release: v$v"
+          Write-Output "tools from the release: v${v}"
           foreach ($n in 'hk3ds.cia', 'hk3ds_hd.cia') {
             Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/v$v/$n" -OutFile $n
             $h = (Get-FileHash $n -Algorithm SHA256).Hash.ToLower()
             if (-not (Select-String -Path SHA256SUMS.txt -Pattern "$h  $n" -SimpleMatch)) { throw "$n does not match SHA256SUMS.txt" }
-            Write-Output "$n v$v: checksum ok"
+            Write-Output "$n v${v}: checksum ok"
           }
       - name: Smoke test with the release's tools
         shell: pwsh
