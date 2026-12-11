@@ -19,7 +19,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build HK3DS-Setup.exe
         run: |
-          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64
+          sudo apt-get update -q || true     # (a third-party list on GitHub's image can fail; Ubuntu's own is enough)
+          sudo apt-get install -y -q --no-install-recommends gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64
           cd setup
           x86_64-w64-mingw32-windres launcher.rc -O coff -o launcher.res
           x86_64-w64-mingw32-gcc -O2 -Wall -municode -static -s -o HK3DS-Setup.exe launcher.c launcher.res -lurlmon
