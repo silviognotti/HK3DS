@@ -124,6 +124,43 @@ os.makedirs(fake); open(os.path.join(fake, 'globalgamemanagers'), 'wb').close()
 check('data_folder from the install folder', S.data_folder(os.path.dirname(fake)) == fake)
 check('data_folder from a dragged, quoted path', S.data_folder('"' + os.path.dirname(fake) + '"') == fake)
 
+# 5. (Windows, or HK3DS_SMOKE_DOWNLOADS=1) the downloads: ffmpeg with the Vorbis encoder build_music.py uses, and
+#    AssetRipper started the way export_game() starts it, answering its web commands
+if os.name == 'nt' or os.environ.get('HK3DS_SMOKE_DOWNLOADS'):
+    import shutil, socket, time, urllib.request
+    try:
+        ff = os.path.join(S.ffmpeg_dir(), 'ffmpeg.exe' if os.name == 'nt' else 'ffmpeg')
+        ogg = os.path.join(tmp, 'tone.ogg')
+        r = subprocess.run([ff, '-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1', '-ar', '32000',
+                            '-ac', '2', '-c:a', 'libvorbis', '-q:a', '2', ogg], capture_output=True, text=True)
+        check('ffmpeg encodes Vorbis (the music)', r.returncode == 0 and os.path.getsize(ogg) > 1000, r.stderr[-500:])
+        pcm = os.path.join(tmp, 'tone.pcm')
+        r = subprocess.run([ff, '-v', 'error', '-y', '-i', ogg, '-ac', '1', '-ar', '22050', '-f', 's16le', pcm], capture_output=True, text=True)
+        check('ffmpeg decodes to PCM (the sounds)', r.returncode == 0 and os.path.getsize(pcm) > 40000, r.stderr[-500:])
+    except BaseException as e:
+        check('ffmpeg download', False, repr(e))
+    try:
+        exe = S.assetripper(); print('     AssetRipper:', exe)
+        sk = socket.socket(); sk.bind(('127.0.0.1', 0)); port = sk.getsockname()[1]; sk.close()
+        logf = open(os.path.join(tmp, 'ar.txt'), 'w')
+        p = subprocess.Popen([exe, '--port', str(port), '--headless', '--log-path', os.path.join(tmp, 'ar.log')],
+                             cwd=os.path.dirname(exe), stdout=logf, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+        up = False
+        for _ in range(120):
+            try: urllib.request.urlopen(f'http://127.0.0.1:{port}/', timeout=5).close(); up = True; break
+            except Exception: time.sleep(1)
+        check('AssetRipper starts headless and serves its page', up, open(os.path.join(tmp, 'ar.txt')).read()[-800:])
+        if up:
+            empty = os.path.join(tmp, 'no game'); os.makedirs(empty)
+            try:
+                S.post(port, '/LoadFolder', empty); S.post(port, '/Export/PrimaryContent', os.path.join(tmp, 'ar out'))
+                check('AssetRipper answers LoadFolder and Export', True)
+            except Exception as e:
+                check('AssetRipper answers LoadFolder and Export', False, repr(e))
+        p.terminate(); p.wait(30); logf.close()
+    except BaseException as e:
+        check('AssetRipper download', False, repr(e))
+
 print()
 print(f'{len(fails)} failed' if fails else 'all passed')
 sys.exit(1 if fails else 0)
