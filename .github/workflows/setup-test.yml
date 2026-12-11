@@ -7,9 +7,13 @@ on:
     paths: ['setup/**', 'tools/build.py', 'tools/hk3ds_setup.py', 'tools/mkromfs.py', 'tools/winfix/**', 'Makefile', 'cia/**',
             '.github/workflows/setup-test.yml', '.github/workflows/release.yml']
   workflow_dispatch:
+  workflow_run:                  # after a release is published and its files attached: test them as a player gets them
+    workflows: [Release]
+    types: [completed]
 
 jobs:
   exe:
+    if: github.event_name != 'workflow_run'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -46,6 +50,7 @@ jobs:
 
   # the release's build steps (.github/workflows/release.yml), without publishing anything
   release-build:
+    if: github.event_name != 'workflow_run'
     runs-on: ubuntu-latest
     container: devkitpro/devkitarm:latest
     steps:
@@ -80,3 +85,34 @@ jobs:
         run: |
           v=$(sed -n 's/.*HK3DS_VERSION "\(.*\)"/\1/p' source/version.h)
           awk -v v="$v" '/^## / { if (on) exit; if (index($0, "v" v)) on = 1 } on' CHANGELOG.md | head -5
+
+  # the newest release as a player gets it: its HK3DS-Setup.exe with no test settings, so the tools come from the
+  # release's own hk3ds-setup-src.zip; then the CIAs the setup would download, checked against the release's checksums
+  published:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+    runs-on: windows-latest
+    steps:
+      - name: The newest release's HK3DS-Setup.exe
+        shell: pwsh
+        run: |
+          $base = "https://github.com/${{ github.repository }}/releases/latest/download"
+          Invoke-WebRequest "$base/HK3DS-Setup.exe" -OutFile HK3DS-Setup.exe
+          Invoke-WebRequest "$base/SHA256SUMS.txt" -OutFile SHA256SUMS.txt
+          New-Item -ItemType File -Path empty.txt -Force | Out-Null
+          $p = Start-Process -FilePath .\HK3DS-Setup.exe -ArgumentList '--help' -NoNewWindow -Wait -PassThru -RedirectStandardInput empty.txt
+          if ($p.ExitCode -ne 0) { throw "HK3DS-Setup.exe exited with $($p.ExitCode)" }
+          $src = "$env:LOCALAPPDATA\HK3DS\src"
+          if (-not (Test-Path "$src\tools\hk3ds_setup.py")) { throw 'the release tools were not installed' }
+          $v = (Select-String -Path "$src\source\version.h" -Pattern 'HK3DS_VERSION "(.*)"').Matches[0].Groups[1].Value
+          Write-Output "tools from the release: v$v"
+          foreach ($n in 'hk3ds.cia', 'hk3ds_hd.cia') {
+            Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/v$v/$n" -OutFile $n
+            $h = (Get-FileHash $n -Algorithm SHA256).Hash.ToLower()
+            if (-not (Select-String -Path SHA256SUMS.txt -Pattern "$h  $n" -SimpleMatch)) { throw "$n does not match SHA256SUMS.txt" }
+            Write-Output "$n v$v: checksum ok"
+          }
+      - name: Smoke test with the release's tools
+        shell: pwsh
+        run: |
+          & "$env:LOCALAPPDATA\HK3DS\python\python.exe" "$env:LOCALAPPDATA\HK3DS\src\setup\smoke_test.py" "$env:LOCALAPPDATA\HK3DS\src"
+          if ($LASTEXITCODE -ne 0) { throw 'smoke test failed' }
