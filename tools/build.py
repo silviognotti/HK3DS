@@ -98,6 +98,7 @@ def child_env(**extra):
     e['HKDATA'] = HKDATA
     e['PYTHONUTF8'] = '1'
     e['PYTHONIOENCODING'] = 'utf-8'
+    e['PYTHONHASHSEED'] = '0'          # the same files every build (some tables are written in set order)
     e.pop('PYTHONHOME', None)
     if os.name == 'nt':
         e['PYTHONPATH'] = os.pathsep.join([f'{T}/winfix'] + ([e['PYTHONPATH']] if e.get('PYTHONPATH') else []))
@@ -520,11 +521,11 @@ def main(argv):
     if os.path.isfile(f'{OUT}/hk3ds_std.romfs'):
         say("On your SD card (README.md, 'Installing'):")
         say(f'  SD:/3ds/hk3ds/hk3ds_std.romfs     <- {OUT}/hk3ds_std.romfs  (the game data)')
-        if os.path.isfile(f'{TOP}/hk3ds.3dsx'): say(f'  SD:/3ds/hk3ds/hk3ds.3dsx          <- {TOP}/hk3ds.3dsx       (for the Homebrew Launcher)')
-        if os.path.isfile(f'{TOP}/hk3ds.cia'): say(f'  install with FBI                    {TOP}/hk3ds.cia')
+        if OUT == TOP and os.path.isfile(f'{TOP}/hk3ds.3dsx'): say(f'  SD:/3ds/hk3ds/hk3ds.3dsx          <- {TOP}/hk3ds.3dsx       (for the Homebrew Launcher)')
+        if OUT == TOP and os.path.isfile(f'{TOP}/hk3ds.cia'): say(f'  install with FBI                    {TOP}/hk3ds.cia')
     if OPT['hd'] and os.path.isfile(f'{OUT}/hk3ds_hd.romfs'):
         say(f'  SD:/3ds/hk3ds/hk3ds_hd.romfs      <- {OUT}/hk3ds_hd.romfs   (the HD game data)')
-        if os.path.isfile(f'{TOP}/hk3ds_hd.cia'): say(f'  install with FBI                    {TOP}/hk3ds_hd.cia')
+        if OUT == TOP and os.path.isfile(f'{TOP}/hk3ds_hd.cia'): say(f'  install with FBI                    {TOP}/hk3ds_hd.cia')
     return 0
 
 
