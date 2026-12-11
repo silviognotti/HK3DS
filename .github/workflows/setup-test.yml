@@ -1,0 +1,44 @@
+# Tests HK3DS-Setup.exe and the Windows side of the build on GitHub's Windows machines, without any game files (they
+# never go on GitHub): the launcher installs its Python and this commit's tools, then setup/smoke_test.py checks the
+# parts that differ from Linux (paths, line ends, the data file packer, finding drives and Steam).
+name: Setup test
+on:
+  push:
+    paths: ['setup/**', 'tools/build.py', 'tools/hk3ds_setup.py', 'tools/mkromfs.py', 'tools/winfix/**', '.github/workflows/setup-test.yml']
+  workflow_dispatch:
+
+jobs:
+  exe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build HK3DS-Setup.exe
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64
+          cd setup
+          x86_64-w64-mingw32-windres launcher.rc -O coff -o launcher.res
+          x86_64-w64-mingw32-gcc -O2 -Wall -municode -static -s -o HK3DS-Setup.exe launcher.c launcher.res -lurlmon
+      - uses: actions/upload-artifact@v4
+        with: { name: exe, path: setup/HK3DS-Setup.exe }
+
+  windows:
+    needs: exe
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: exe }
+      - name: Run HK3DS-Setup.exe (Python, packages, this commit's tools, then the setup's --help)
+        shell: pwsh
+        env:
+          HK3DS_SRC_URL: https://github.com/${{ github.repository }}/archive/${{ github.sha }}.zip
+        run: |
+          New-Item -ItemType File -Path empty.txt -Force | Out-Null
+          $p = Start-Process -FilePath .\HK3DS-Setup.exe -ArgumentList '--help' -NoNewWindow -Wait -PassThru -RedirectStandardInput empty.txt
+          if ($p.ExitCode -ne 0) { throw "HK3DS-Setup.exe exited with $($p.ExitCode)" }
+          if (-not (Test-Path "$env:LOCALAPPDATA\HK3DS\python\python.exe")) { throw 'no Python' }
+          if (-not (Test-Path "$env:LOCALAPPDATA\HK3DS\src\tools\hk3ds_setup.py")) { throw 'no tools' }
+      - name: Smoke test
+        shell: pwsh
+        run: |
+          & "$env:LOCALAPPDATA\HK3DS\python\python.exe" "$env:LOCALAPPDATA\HK3DS\src\setup\smoke_test.py" "$env:LOCALAPPDATA\HK3DS\src"
+          if ($LASTEXITCODE -ne 0) { throw 'smoke test failed' }

@@ -17,6 +17,22 @@ def lookup_path(name):
     p = os.path.join(LOOKUPS, name)
     return p if os.path.exists(p) else os.path.join(TOOLS_DATA, name)
 
+def grep(pattern, exts, only_matching=False, root=None):
+    """The files under root (default: the export) with one of the extensions exts ('.unity', '.prefab') that contain
+    the regular expression pattern; with only_matching, every match as (file, text) instead. (Python, not grep: as
+    fast here, and there's no grep on Windows.)"""
+    root = root or EX
+    rx = re.compile(pattern.encode())
+    res = []
+    for top, _, names in os.walk(root):
+        for n in names:
+            if not n.endswith(tuple(exts)): continue
+            p = f'{top}/{n}'
+            with open(p, 'rb') as f: data = f.read()
+            if only_matching: res += [(p, m.group(0).decode('utf-8', 'replace')) for m in rx.finditer(data)]
+            elif rx.search(data): res.append(p)
+    return res
+
 @functools.lru_cache(None)
 def export_ids():
     """make_lookups.py's export_ids.json: lit shaders, additive materials, the vignette and HeroLight sprites, fonts"""

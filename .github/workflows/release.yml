@@ -1,0 +1,83 @@
+# A release: push a tag named after source/version.h's version (git tag v1.1.3 && git push origin refs/tags/v1.1.3),
+# or run this by hand for an existing tag. It builds, from the code only (no game files are in this repository or in
+# the release):
+#   HK3DS-Setup.exe      the Windows setup (setup/launcher.c): builds the game data from the player's own Hollow Knight
+#   hk3ds.cia, hk3ds_hd.cia, hk3ds.3dsx   the game's code, the same for everyone (useless without that game data)
+#   hk3ds-setup-src.zip  this version's tools, which HK3DS-Setup.exe downloads
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag: { description: 'the tag to build the release for, like v1.1.3', required: true }
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkitarm:latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - name: Tools (host compiler for makerom and bannertool, mingw for the Windows program)
+        run: |
+          apt-get update -q
+          apt-get install -y -q --no-install-recommends build-essential git zip ca-certificates python3 python3-pil \
+            fonts-dejavu-core gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64
+          git config --global --add safe.directory '*'
+      - uses: actions/checkout@v4
+        with: { ref: 'refs/tags/${{ env.TAG }}' }
+      - name: The tag matches source/version.h
+        run: |
+          v=$(sed -n 's/.*HK3DS_VERSION "\(.*\)"/\1/p' source/version.h)
+          [ "v$v" = "$TAG" ] || { echo "source/version.h says $v, the tag is $TAG"; exit 1; }
+      - name: makerom and bannertool
+        run: |
+          git clone -q --depth 1 https://github.com/3DSGuy/Project_CTR /tmp/ctr
+          make -C /tmp/ctr/makerom deps -j4 > /tmp/makerom.log 2>&1 && make -C /tmp/ctr/makerom -j4 >> /tmp/makerom.log 2>&1 || { tail -40 /tmp/makerom.log; exit 1; }
+          git clone -q --depth 1 --recursive https://github.com/diasurgical/bannertool /tmp/bt
+          make -C /tmp/bt -j4 > /tmp/bt.log 2>&1 || { tail -40 /tmp/bt.log; exit 1; }
+          install -m755 /tmp/ctr/makerom/bin/makerom /tmp/bt/output/linux-x86_64/bannertool /usr/local/bin/
+      - name: The code (.cia and .3dsx)
+        run: |
+          python3 tools/make_icons.py .
+          make -j4 && make cia
+          make HD=1 -j4 && make HD=1 cia
+      - name: HK3DS-Setup.exe
+        run: |
+          python3 -c "from PIL import Image; Image.open('icon.png').convert('RGBA').save('setup/hk3ds.ico', sizes=[(48, 48), (32, 32), (16, 16)])"
+          cd setup
+          x86_64-w64-mingw32-windres -DHK3DS_ICON launcher.rc -O coff -o launcher.res
+          x86_64-w64-mingw32-gcc -O2 -Wall -municode -static -s -o ../HK3DS-Setup.exe launcher.c launcher.res -lurlmon
+      - name: The tools, notes and checksums
+        run: |
+          git archive --format=zip -o hk3ds-setup-src.zip HEAD
+          v=${TAG#v}
+          {
+            echo "**Windows: download HK3DS-Setup.exe and run it.** It finds your Hollow Knight (Steam or GOG), exports it with"
+            echo "AssetRipper, builds the game data from it, and puts everything on your 3DS SD card. The first build takes a"
+            echo "few hours. Windows may warn that the program is unrecognised (it isn't signed): **More info → Run anyway**."
+            echo
+            echo "The .cia and .3dsx files here are the game's code only: they need the game data that HK3DS Setup (or"
+            echo "\`tools/build.sh\` on Linux) builds from your own copy of the game. No game files are in this release."
+            echo
+            awk -v v="$v" '/^## / { if (on) exit; if (index($0, "v" v)) on = 1 } on' CHANGELOG.md
+          } > notes.md
+          sha256sum HK3DS-Setup.exe hk3ds.cia hk3ds_hd.cia hk3ds.3dsx hk3ds-setup-src.zip > SHA256SUMS.txt
+          cat notes.md SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: HK3DS ${{ env.TAG }}
+          body_path: notes.md
+          make_latest: true
+          files: |
+            HK3DS-Setup.exe
+            hk3ds.cia
+            hk3ds_hd.cia
+            hk3ds.3dsx
+            hk3ds-setup-src.zip
+            SHA256SUMS.txt

@@ -35,7 +35,15 @@ Everything in those rooms runs the game's own scripts (PlayMaker state machines 
 - **Music**: each room's music and ambience follow the game's music cues and music regions.
 - Glow and light sprites are drawn with additive blending, like in the game.
 
-## Fixes in v1.1.3
+## v1.1.3: HK3DS Setup for Windows, and fixes
+- **HK3DS-Setup.exe** (on the release page) does the whole build on Windows by itself: it finds Hollow Knight through
+  Steam or GOG (or asks for its folder), exports it with AssetRipper, converts it, downloads the game's code (the CIA,
+  built by GitHub from this repository and the same for everyone) and copies everything to the 3DS SD card. No WSL,
+  devkitPro or command line needed. It keeps its own Python and tools in `%LOCALAPPDATA%\HK3DS`, carries on after a
+  closed window, and for a later version redoes only what changed (`tools/data/update_steps.txt`).
+- `tools/build.py`: the build in Python, with `tools/build.sh`'s steps and options, for any system. The game data file
+  is packed by `tools/mkromfs.py` (no devkitPro needed); on Windows, `tools/winfix/` makes the tools write the same
+  files as on Linux. The tools no longer run `grep`.
 - **A Mask Shard bought from Sly could be lost at the next bench** (issue #15). When the shop couldn't find its
   Heart Piece prefab (builds before v1.1.1's prefab lookup by name), the fourth shard raised `maxHealth` but not
   `maxHealthBase`, which a bench rebuilds max health from. That path now goes through `AddToMaxHealth` too. To get a

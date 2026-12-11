@@ -1,0 +1,10 @@
+# HK3DS Setup (tools/hk3ds_setup.py): what to build again when it updates a build made by an older version.
+# One line per version: the standard steps, then after '|' the HD steps (python tools/build.py --list for the names).
+#   -     nothing: the new .cia is all that version needs (its game data didn't change)
+#   all   everything again from the export (the export itself is read differently)
+#   relink   link into romfs_hd/ the files romfs/ has that it doesn't
+# The setup runs the steps of every version newer than the build's, in build order, then packs the data files again.
+# Add a line here with every release (a release with no line counts as '-').
+1.1.1   lookups install gamedata | relink hd_gamedata
+1.1.2   gamedata                 | relink hd_gamedata
+1.1.3   install                  | relink

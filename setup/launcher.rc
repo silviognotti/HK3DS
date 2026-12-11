@@ -1,0 +1,28 @@
+// HK3DS-Setup.exe's resources: no administrator rights asked (asInvoker), its icon (made by the release build from
+// make_icons.py's icon.png: setup/hk3ds.ico) and its version details.
+#include <winver.h>
+1 24 "launcher.manifest"
+#ifdef HK3DS_ICON
+1 ICON "hk3ds.ico"
+#endif
+1 VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "FileDescription", "HK3DS Setup: builds HK3DS from your own copy of Hollow Knight"
+      VALUE "ProductName", "HK3DS"
+      VALUE "OriginalFilename", "HK3DS-Setup.exe"
+      VALUE "LegalCopyright", "Fan project, not affiliated with Team Cherry"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

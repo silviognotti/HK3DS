@@ -27,3 +27,7 @@ previews/
 host/hk3ds_host*
 tools/__pycache__/
 __pycache__/
+setup/*.res
+setup/*.ico
+*.exe
+hk3ds-setup-src.zip

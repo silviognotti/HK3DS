@@ -21,7 +21,7 @@ def sprite_by_name(name):
 def build_ui(out):
     s = SpriteSet(1.0)
     bg, S = RV.render_view(f'{EX}/Scenes/Menu_Title.unity', 14.6, 8.4, exclude_names=('black_solid', 'spatter'))
-    bg.save(os.path.join(os.path.dirname(out), '..', '..', 'docs_title_preview.png') if False else '/tmp/title_bg.png')
+    import tempfile; bg.save(os.path.join(tempfile.gettempdir(), 'title_bg.png'))      # a preview, for looking at
     s.add_named('title_bg', bg, 0, 0)
     frames = []
     from build_sprites import XD, hd_fit

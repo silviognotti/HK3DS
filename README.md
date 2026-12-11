@@ -38,12 +38,28 @@ Controls: **B** jump · **Y** nail (Up/Down to aim, hold for nail arts) · **A**
 **X** dream nail · **ZR** quick cast · **ZL** super dash · **L** quick map · **SELECT** inventory · **START** pause ·
 **Up** talk / inspect / enter doors · Circle Pad or D-Pad to move.
 
+## Easy setup (Windows)
+1. Download **HK3DS-Setup.exe** from the [latest release](https://github.com/silviognotti/HK3DS/releases/latest) and
+   run it. The program isn't signed, so Windows may say it protected your PC: choose **More info**, then **Run anyway**.
+2. It finds Hollow Knight through Steam or GOG (or asks you to drag its folder into the window), asks which versions to
+   build and where (a folder with about 25 GB free, like `C:\HK3DS`), and then does the rest by itself:
+   - gets Python, AssetRipper and ffmpeg into `%LOCALAPPDATA%\HK3DS` (nothing is installed system-wide);
+   - exports your game with AssetRipper (10 to 30 minutes);
+   - converts it into the port's game data (a few hours the first time: it converts all 480 rooms);
+   - downloads the game's code (the `.cia`, the same for everyone) from the same release;
+   - copies the game data and the CIA to your 3DS SD card (the card with the `Nintendo 3DS` folder on it).
+3. On the 3DS, open **FBI** → **SD** → **cias**, choose the CIA, and **Install and delete CIA**.
+
+If the window gets closed or the PC restarts, run it again: it carries on where it stopped. When a new version comes
+out, run it again: it rebuilds only what changed (often nothing but the CIA). Nothing of the game leaves your PC. If
+something goes wrong, `setup.log` in the build folder says what; attach it to an issue.
+
 ## Building it
 
-The build converts your own copy of Hollow Knight into the port's data, then compiles the game. It's one command, but
-the first build takes a long time: it converts all 480 scenes, which takes hours (most of a day on a slow PC; `--jobs`
-below converts several rooms at once). It needs about 15 GB of free disk space. It's tested on Linux (Ubuntu 24.04);
-on Windows, use WSL.
+This is what HK3DS Setup does, by hand. The build converts your own copy of Hollow Knight into the port's data, then
+compiles the game. It's one command, but the first build takes a long time: it converts all 480 scenes, which takes
+hours (most of a day on a slow PC; `--jobs` below converts several rooms at once). It needs about 15 GB of free disk
+space. It's tested on Linux (Ubuntu 24.04); on Windows, use WSL, or `tools/build.py` (below).
 
 ### 1. Install the tools
 On Ubuntu or Debian (or Ubuntu in WSL on Windows):
@@ -96,6 +112,9 @@ tools/build.sh             # the standard version: hk3ds_std.romfs (the game dat
 tools/build.sh --hd        # the standard version and the HD one (hk3ds_hd.romfs, hk3ds_hd.cia: New 3DS family)
 tools/build.sh --jobs 4    # converts 4 rooms at once: much faster with several CPU cores (1-2 GB of memory each)
 ```
+`tools/build.py` is the same build in Python, for any system (Windows too), with the same options and steps; without
+devkitPro it builds the game data only (`hk3ds_std.romfs`, `hk3ds_hd.romfs`), and the code is the release's CIA.
+
 It checks everything it needs first and tells you what's missing and how to install it. Then it runs each step in
 order and shows its progress. If a step fails, the build stops and shows that step's log (`work/logs/<step>.log`).
 Fix the problem and run the same command again: it carries on from where it stopped, so the rooms it already
@@ -155,6 +174,16 @@ files you released (`tools/make_patch.py --record-base patches/base_v<version>` 
 code went in through Luma3DS's game patching (`SD:/luma/titles/<title id>/code.bin`); the tool still makes those
 patches for a base release older than v1.1.
 
+### Releases
+To release a version: set it in `source/version.h`, add its line to `tools/data/update_steps.txt` (which steps HK3DS
+Setup redoes to update an older build; `-` when only the code changed), commit, then tag it and push the tag:
+```
+git tag v1.1.3 && git push origin refs/tags/v1.1.3
+```
+`.github/workflows/release.yml` then builds the code-only CIAs and `.3dsx`, `HK3DS-Setup.exe` and the tools' zip, and
+publishes the release. None of it holds game files. `.github/workflows/setup-test.yml` tests the setup on Windows
+(`setup/smoke_test.py`) whenever it changes.
+
 ## Testing without a 3DS
 `host/` is a small software stand-in for libctru and citro2d that runs the real game code on a PC, headless, with
 scripted input and screenshots:
@@ -172,7 +201,8 @@ fixes that for HD recordings.
 ```
 source/    the game (C, libctru + citro2d); source/ext/ has the bundled libraries
 host/      the PC stand-in for testing
-tools/     the converters (Python) and test scripts
+tools/     the converters (Python) and test scripts; tools/build.py and tools/build.sh run them all
+setup/     HK3DS-Setup.exe (launcher.c), which runs tools/hk3ds_setup.py
 cia/       CIA metadata (.rsf)
 install/   the Wi-Fi installer (bundles segno for the QR code)
 ```
