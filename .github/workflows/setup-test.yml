@@ -4,7 +4,7 @@
 name: Setup test
 on:
   push:
-    paths: ['setup/**', 'tools/build.py', 'tools/hk3ds_setup.py', 'tools/hkcommon.py', 'tools/tk2d.py', 'tools/mkromfs.py', 'tools/winfix/**', 'Makefile', 'cia/**',
+    paths: ['setup/**', 'tools/build.py', 'tools/build_worker.py', 'tools/hk3ds_setup.py', 'tools/hkcommon.py', 'tools/tk2d.py', 'tools/mkromfs.py', 'tools/winfix/**', 'Makefile', 'cia/**',
             '.github/workflows/setup-test.yml', '.github/workflows/release.yml']
   workflow_dispatch:
   workflow_run:                  # after a release is published and its files attached: test them as a player gets them

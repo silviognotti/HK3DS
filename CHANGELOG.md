@@ -35,6 +35,18 @@ Everything in those rooms runs the game's own scripts (PlayMaker state machines 
 - **Music**: each room's music and ambience follow the game's music cues and music regions.
 - Glow and light sprites are drawn with additive blending, like in the game.
 
+## v1.1.8: a faster build that doesn't stop for hiccups
+- **Faster, above all on Windows**: the build used to start a new Python for every tool and every room, thousands of
+  times, each one loading numpy, Pillow and PyYAML again (and, on Windows, checked by the antivirus). Now a few
+  Pythons stay running and take turns (`tools/build_worker.py`): each tool still runs as if on its own, but without
+  the start-up. Here, the per-room steps went 5-45% faster on Linux, where starting Python is cheap; on Windows, where
+  it isn't, the gain is bigger. The files it makes are byte for byte the same. `--no-workers` goes back to the old way.
+- **No more restarting by hand when a step fails for a moment** (a file Windows or an antivirus holds while the build
+  writes it, memory short while several rooms convert at once): a room that fails is tried up to three times, and a
+  step that still fails is run once more by itself, one room at a time, before the build stops. Its first log is
+  kept as `work/logs/<step>.failed.log`.
+- The game itself is unchanged: a finished build needs nothing new.
+
 ## Fixes in v1.1.7: the build
 - **"marking the exits the game hides…" could still take many minutes** on slower PCs: it parsed the 45 scenes that
   might have such an exit, some of them huge. The three exits it finds (the Grimm Troupe's tent, the Divine's, a

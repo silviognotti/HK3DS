@@ -22,11 +22,12 @@ Options:
   --jobs N, -j N   convert N rooms at once (much faster on a PC with several cores; each needs 1-2 GB of memory)
   --hkdata DIR     the exports (instead of $HKDATA)
   --out DIR        where romfs/, romfs_hd/, work/ and the data files go (default: the repository)
+  --no-workers     start a new Python for every tool (slower: by default a few stay running and take turns)
   --relink-hd      link into romfs_hd/ the files of romfs/ it doesn't have yet (after re-running standard steps on
                    an HD build: then run --hd --only hd_gamedata and --hd --only hd_compile)
   --list           list the steps
 """
-import os, sys, re, shutil, subprocess, hashlib, threading, time
+import os, sys, re, json, shutil, subprocess, hashlib, threading, time
 from concurrent.futures import ThreadPoolExecutor
 
 STEPS = 'check index lookups objects rooms install pack particles gamedata compile'.split()
@@ -36,7 +37,7 @@ T = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 TOP = os.path.dirname(T)
 PY = sys.executable
 OPT = dict(hd=False, check=False, rooms=f'{T}/data/all_rooms.txt', frm='', only='', compile=True, jobs=1,
-           hkdata=os.environ.get('HKDATA', ''), out=TOP, relink=False)
+           hkdata=os.environ.get('HKDATA', ''), out=TOP, relink=False, workers=True)
 OUT = R = RH = W = HKDATA = None
 TERM = sys.stdout
 
@@ -69,6 +70,7 @@ def parse(argv):
         elif a == '--hkdata': OPT['hkdata'] = val()
         elif a == '--out': OPT['out'] = val()
         elif a == '--relink-hd': OPT['relink'] = True
+        elif a == '--no-workers': OPT['workers'] = False
         elif a == '--list':
             say('steps:', ' '.join(STEPS)); say('HD steps (--hd):', ' '.join(HDSTEPS)); sys.exit(0)
         elif a in ('-h', '--help'): say(__doc__); sys.exit(0)
@@ -121,8 +123,63 @@ def run(log, cmd, cwd=None, env=None):
         log.write(f'could not run {cmd[0]}: {e}\n'); return False
 
 
+class Worker:
+    """a tools/build_worker.py: one Python that runs tool after tool (no start-up, no re-imports of numpy & co)"""
+    RECYCLE = 200                                     # a fresh one after this many tools (memory)
+
+    def __init__(self):
+        self.p = subprocess.Popen([PY, f'{T}/build_worker.py'], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  stderr=subprocess.DEVNULL, env=ENV, cwd=T, text=True, encoding='utf-8')
+        self.n = 0
+
+    def run(self, log, script, args, env):
+        """the tool's exit code == 0, or None if the worker itself died"""
+        log.flush()
+        diff = {}
+        if env is not None:
+            diff = {k: v for k, v in env.items() if ENV.get(k) != v}
+            diff.update({k: None for k in ENV if k not in env})
+        try:
+            self.p.stdin.write(json.dumps({'script': script, 'args': [str(a) for a in args], 'log': log.name,
+                                           'env': diff}) + '\n')
+            self.p.stdin.flush()
+            line = self.p.stdout.readline()
+        except (OSError, ValueError):
+            line = ''
+        if not line: return None
+        self.n += 1
+        return json.loads(line)['rc'] == 0
+
+    def close(self):
+        try:
+            self.p.stdin.close(); self.p.wait(30)
+        except Exception:
+            self.p.kill()
+
+
+_WORKERS = {}                                         # thread id -> Worker
+_WLOCK = threading.Lock()
+
+
+def close_workers():
+    with _WLOCK:
+        for w in _WORKERS.values(): w.close()
+        _WORKERS.clear()
+
+
 def py(log, script, *args, env=None):
-    return run(log, [PY, script if os.path.isabs(script) else f'{T}/{script}', *args], env=env)
+    path = script if os.path.isabs(script) else f'{T}/{script}'
+    if OPT['workers']:
+        tid = threading.get_ident()
+        with _WLOCK:
+            w = _WORKERS.get(tid)
+            if w and w.n >= Worker.RECYCLE: w.close(); w = None
+            if not w: w = _WORKERS[tid] = Worker()
+        ok = w.run(log, path, args, env)
+        if ok is not None: return ok
+        with _WLOCK: _WORKERS.pop(tid, None)          # the worker died (a crash, not a tool's error): this tool again,
+        log.write(f'(the build worker stopped: {os.path.basename(script)} again on its own)\n')    # in its own Python
+    return run(log, [PY, path, *args], env=env)
 
 
 def stage(what):
@@ -211,11 +268,21 @@ def run_rooms(step, log, fn):
     def show(r):
         say(f'\r  {progress[0]:4d}/{tot}  {r[:50]:<50}', end='')
 
+    def attempt(r, lg):
+        """fn, tried up to 3 times: a failure that goes away by itself (a file Windows or an antivirus holds for a moment,
+        memory short for a moment) shouldn't stop a build of hours"""
+        for i in range(3):
+            if fn(r, lg): return True
+            if i < 2:
+                lg.write(f'room {r} failed (try {i + 1} of 3): trying again\n'); lg.flush()
+                time.sleep(5 * (i + 1))
+        return False
+
     if OPT['jobs'] <= 1:
         for r in todo:
             show(r)
             log.write(f'== {r}\n')
-            if not fn(r, log):
+            if not attempt(r, log):
                 log.write(f'room {r} failed\n'); say(f'\n  room {r} failed'); return False
             open(f'{dd}/{r}', 'w').close(); progress[0] += 1
     else:
@@ -224,8 +291,9 @@ def run_rooms(step, log, fn):
         def one(r):
             if failed: return
             with lock: show(r)
-            with open(f'{ld}/{r}.log', 'w', encoding='utf-8', newline='\n') as rl:
-                ok = fn(r, rl)
+            open(f'{ld}/{r}.log', 'w').close()
+            with open(f'{ld}/{r}.log', 'a', encoding='utf-8', newline='\n') as rl:
+                ok = attempt(r, rl)
             with lock:
                 if ok:
                     open(f'{dd}/{r}', 'w').close(); progress[0] += 1
@@ -521,12 +589,22 @@ def main(argv):
         say(f'== {s}')
         logp = f'{W}/logs/{s}.log'
         t0 = time.time()
-        with open(logp, 'w', encoding='utf-8', newline='\n') as log:
-            try:
-                ok = globals()[f'step_{s}'](log)
-            except Exception as e:                      # a bug in this script: into the log, and stop like a failed step
-                import traceback
-                traceback.print_exc(file=log); ok = False
+        jobs = OPT['jobs']
+        for tries in range(2):                         # a failed step once more by itself, one room at a time (less
+            open(logp, 'w').close()                     # memory), as a restart by hand would; the rooms it finished stay
+            with open(logp, 'a', encoding='utf-8', newline='\n') as log:     # (appended to: the workers append too)
+                try:
+                    ok = globals()[f'step_{s}'](log)
+                except Exception as e:                  # a bug in this script: into the log, and stop like a failed step
+                    import traceback
+                    traceback.print_exc(file=log); ok = False
+                finally:
+                    close_workers()
+            if ok or tries: break
+            shutil.copyfile(logp, f'{W}/logs/{s}.failed.log')
+            say(f'  that failed (its log: work/logs/{s}.failed.log): trying the step once more, one room at a time')
+            OPT['jobs'] = 1
+        OPT['jobs'] = jobs
         if not ok: fail(f"step '{s}'", logp)
         done_mark(s)
         m = int(time.time() - t0) // 60

@@ -95,6 +95,29 @@ check('mkromfs.py packs', r.returncode == 0 and os.path.isfile(img), r.stdout[-5
 r = subprocess.run([sys.executable, os.path.join(T, 'mkromfs.py'), '--check', img, src], env=env, capture_output=True, text=True)
 check('mkromfs.py --check finds every file', r.returncode == 0, r.stdout[-800:] + r.stderr[-800:])
 
+# 3a. tools/build_worker.py: a tool's output (and that of the programs it starts) lands in its log and nowhere else,
+#     a program reading its input gets nothing, and two tasks in a row each get their own arguments and environment
+tool = os.path.join(tmp, 'tool.py')
+with open(tool, 'w', encoding='utf-8', newline='\n') as f:
+    f.write('import sys, os, subprocess\n'
+            'print("out", sys.argv[1], os.environ.get("HK_XD", "-"))\n'
+            'print("err", file=sys.stderr)\n'
+            'r = subprocess.run([sys.executable, "-c", "import sys; print(\'child\', repr(sys.stdin.read()))"])\n'
+            'sys.exit(int(sys.argv[2]))\n')
+logs = [os.path.join(tmp, f'w{i}.log') for i in range(2)]
+w = subprocess.Popen([sys.executable, os.path.join(T, 'build_worker.py')], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                     text=True, env=env, cwd=T)
+replies = []
+for i, (lg, xd, rc) in enumerate(((logs[0], '2', 0), (logs[1], None, 3))):
+    w.stdin.write(json.dumps({'script': tool, 'args': [f'task{i}', str(rc)], 'log': lg, 'env': {'HK_XD': xd}}) + '\n')
+    w.stdin.flush(); replies.append(w.stdout.readline())
+w.stdin.close(); w.wait(30)
+got = [open(lg, encoding='utf-8').read().split() for lg in logs]
+print('     worker replies', replies, 'logs', got)
+check('worker: replies are clean', [json.loads(r)['rc'] for r in replies] == [0, 3], repr(replies))
+check('worker: output, errors and a started program go to the log', sorted(got[0]) == sorted(['out', 'task0', '2', 'err', 'child', "''"]), repr(got[0]))
+check('worker: the next task starts clean', sorted(got[1]) == sorted(['out', 'task1', '-', 'err', 'child', "''"]), repr(got[1]))
+
 # 3b. the fast YAML loader (libyaml): the converters parse every scene of the game with it; the pure-Python one is
 #     many times slower
 try:
