@@ -2,11 +2,15 @@
 """Mark room exits that the game hides by PlayerData: a TransitionPoint (or one of its parents) with
 DeactivateIfPlayerdataFalse / True only works while that bool is true / false (the Grimm Troupe tents in Dirtmouth).
 Appends " D <bool>" / " T <bool>" to the gate's extra field in the installed .room files.
-   python patch_gate_conditions.py <romfs/rooms> [Room ...]      (no rooms: every room whose scene uses those components)"""
+   python patch_gate_conditions.py <romfs/rooms> [Room ...]          from tools/data/gate_conditions.txt (instant)
+   python patch_gate_conditions.py --scan <romfs/rooms> [Room ...]   from the scenes themselves (minutes: they're
+                                                                     parsed; prints the table's lines)"""
 import sys, os, glob, struct, zlib, re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_room as BR, build_objs as BO
 X = BR.X
+SCAN = '--scan' in sys.argv
+if SCAN: sys.argv.remove('--scan')
 R = sys.argv[1]
 FMT = '<BBHffffhh32s32s96s'; ES = struct.calcsize(FMT); GATE = 8
 EOFF = struct.calcsize('<BBHffffhh32s32s')
@@ -39,16 +43,28 @@ def conditions(scene):
         if cs: conds[str(v['m_Name'])] = cs
     return conds
 
+TABLE = {}
+for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'gate_conditions.txt'), encoding='utf-8'):
+    if l.strip() and not l.startswith('#'):
+        r, g, c = l.split(None, 2); TABLE.setdefault(r, {}).setdefault(g, []).append(c.strip())
+
 total = 0
 for room in rooms:
-    sp = BR.scene_path(room); p = os.path.join(R, room + '.room')
-    if not sp or not os.path.exists(p): continue
-    # quick filter, always: only a scene that uses one of the DeactivateIfPlayerdata* scripts and has a door is parsed
-    # (3 of the 480; parsing every scene took an hour or more on some PCs, issue #17)
-    with open(sp, 'rb') as f: t = f.read()
-    if b'isADoor' not in t or not any(g in t for g in GUIDB): continue
-    conds = conditions(sp)
-    if not conds: continue
+    p = os.path.join(R, room + '.room')
+    if not os.path.exists(p): continue
+    if not SCAN:
+        if room not in TABLE: continue
+        conds = TABLE[room]
+    else:
+        sp = BR.scene_path(room)
+        if not sp: continue
+        # only a scene that uses one of the DeactivateIfPlayerdata* scripts and has a door is parsed (45 of the 480)
+        with open(sp, 'rb') as f: t = f.read()
+        if b'isADoor' not in t or not any(g in t for g in GUIDB): continue
+        conds = conditions(sp)
+        if not conds: continue
+        for g, cs in conds.items():
+            for c in cs: print(f'TABLE {room:16s} {g:21s} {c}', flush=True)
     raw = open(p, 'rb').read(); wrapped = raw[:4] == b'HKZ1'
     data = bytearray(zlib.decompress(raw[8:]) if wrapped else raw)
     ver, W, H, n, sx, sy = struct.unpack_from('<HHHHff', data, 4); o = 20 + 4 * 32

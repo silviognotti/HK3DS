@@ -1,0 +1,7 @@
+# Exits the game hides while a PlayerData bool says so: a TransitionPoint (or one of its parents) with
+# DeactivateIfPlayerdataFalse (D: only while the bool is true) or DeactivateIfPlayerdataTrue (T: only while it's false).
+# Found in the scenes by: python tools/patch_gate_conditions.py --scan <romfs/rooms>   (about 45 scenes parsed)
+# room           gate                  condition
+GG_Workshop      door_dreamReturnGG    T zoteDead
+Town             room_divine           D divineInTown
+Town             room_grimm            D troupeInTown

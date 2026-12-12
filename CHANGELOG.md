@@ -35,6 +35,12 @@ Everything in those rooms runs the game's own scripts (PlayMaker state machines 
 - **Music**: each room's music and ambience follow the game's music cues and music regions.
 - Glow and light sprites are drawn with additive blending, like in the game.
 
+## Fixes in v1.1.7: the build
+- **"marking the exits the game hides…" could still take many minutes** on slower PCs: it parsed the 45 scenes that
+  might have such an exit, some of them huge. The three exits it finds (the Grimm Troupe's tent, the Divine's, a
+  Godhome door) are now a table, `tools/data/gate_conditions.txt`, so that part takes a moment; `--scan` still finds
+  them in the scenes, to check the table. The room files it writes are byte for byte the same.
+
 ## Fixes in v1.1.6: the build
 - **The build sat at "install: 480/480 rooms done" for an hour or more** (issue #17). The last part of that step
   marks the three exits the game hides (the Grimm Troupe's tent, the Divine's, a Godhome door); it was meant to read
