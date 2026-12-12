@@ -95,6 +95,14 @@ check('mkromfs.py packs', r.returncode == 0 and os.path.isfile(img), r.stdout[-5
 r = subprocess.run([sys.executable, os.path.join(T, 'mkromfs.py'), '--check', img, src], env=env, capture_output=True, text=True)
 check('mkromfs.py --check finds every file', r.returncode == 0, r.stdout[-800:] + r.stderr[-800:])
 
+# 3b. the fast YAML loader (libyaml): the converters parse every scene of the game with it; the pure-Python one is
+#     many times slower
+try:
+    r = subprocess.run([sys.executable, '-c', 'import yaml; print(hasattr(yaml, "CSafeLoader"))'], capture_output=True, text=True)
+    check("PyYAML has its fast loader (libyaml)", r.stdout.strip() == 'True', r.stdout + r.stderr)
+except Exception as e:
+    check("PyYAML has its fast loader (libyaml)", False, repr(e))
+
 # 4. the setup's Windows code
 sys.path.insert(0, T)
 import hk3ds_setup as S

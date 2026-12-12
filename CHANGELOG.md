@@ -35,6 +35,14 @@ Everything in those rooms runs the game's own scripts (PlayMaker state machines 
 - **Music**: each room's music and ambience follow the game's music cues and music regions.
 - Glow and light sprites are drawn with additive blending, like in the game.
 
+## Fixes in v1.1.6: the build
+- **The build sat at "install: 480/480 rooms done" for an hour or more** (issue #17). The last part of that step
+  marks the three exits the game hides (the Grimm Troupe's tent, the Divine's, a Godhome door); it was meant to read
+  only the scenes that could have them, but the build named every room, which turned that check off, so it parsed
+  every scene of the game with nothing on screen. It now always reads only those scenes (45 of the 480), and every
+  part of a step that has no progress of its own says what it's doing, so a long one doesn't look stuck. The data it
+  makes is the same: a build that's already done needs nothing new, and one that was stopped there carries on.
+
 ## v1.1.5: HK3DS Setup for Mac
 - **HK3DS-Setup-Mac.command** (on the release page) does on a Mac what HK3DS-Setup.exe does on Windows: it finds
   Hollow Knight through Steam (or asks), exports it with the Mac version of AssetRipper, builds the game data, gets

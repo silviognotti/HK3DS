@@ -125,6 +125,12 @@ def py(log, script, *args, env=None):
     return run(log, [PY, script if os.path.isabs(script) else f'{T}/{script}', *args], env=env)
 
 
+def stage(what):
+    """a line on screen for a part of a step that shows no progress of its own (so a long one doesn't look stuck)"""
+    say(f'  {what}...')
+    return True
+
+
 def lookup(name):
     p = f'{HKDATA}/lookups/{name}'
     return p if os.path.isfile(p) else f'{T}/data/{name}'
@@ -351,8 +357,9 @@ def install_one(r, log):
 def step_install(log):
     # into romfs/rooms: HKL2 layers, zlib wrapping, camera locks, secret masks; then link every exit to its room
     os.makedirs(f'{R}/rooms', exist_ok=True)
-    return run_rooms('install', log, install_one) and py(log, 'fill_gate_targets.py', f'{R}/rooms', f'{W}/rooms') and \
-        py(log, 'patch_gate_conditions.py', f'{R}/rooms', *rooms_list())
+    return run_rooms('install', log, install_one) and stage('linking every exit to its room') and \
+        py(log, 'fill_gate_targets.py', f'{R}/rooms', f'{W}/rooms') and \
+        stage('marking the exits the game hides') and py(log, 'patch_gate_conditions.py', f'{R}/rooms', *rooms_list())
 
 
 def pack_one(r, log):
@@ -368,34 +375,36 @@ def pack_one(r, log):
 def step_pack(log):
     os.makedirs(f'{R}/sfx', exist_ok=True)
     log.write('== _Knight\n')
-    return pack_one('_Knight', log) and run_rooms('pack', log, pack_one)
+    return stage("the Knight's objects") and pack_one('_Knight', log) and run_rooms('pack', log, pack_one)
 
 
 def step_particles(log):
     # the rooms' own particle systems (<Room>.ptc) and the area particles (_zones.ptc)
     return run_rooms('particles', log, lambda r, l: py(l, 'particles.py', f'{R}/rooms', r)) and \
-        py(log, 'particles.py', '--zones', R)
+        stage('the area particles') and py(log, 'particles.py', '--zones', R)
 
 
 def step_gamedata(log):
     G, X = f'{R}/gfx', f'{R}/text'
     for d in (G, X, f'{R}/music'): os.makedirs(d, exist_ok=True)
     langs = f'{HKDATA}/ex/Resources/languages'
-    ok = (py(log, 'build_sprites.py', G, 'knight', 'enemies', 'hud')
+    ok = (stage('sprites: the Knight, the enemies, the HUD') and py(log, 'build_sprites.py', G, 'knight', 'enemies', 'hud')
+          and stage('menus, icons, map and journal')
           and py(log, 'build_ui.py', G) and py(log, 'build_ui.py', G, 'dialog')
           and py(log, 'build_icons.py', G) and py(log, 'build_areas.py', G) and py(log, 'build_stagmenu.py', G)
           and py(log, 'build_map.py', R) and py(log, 'build_journal.py', R)
           and py(log, 'build_vignette.py', R) and py(log, 'build_herolight.py', R, OPT['rooms'])
-          and py(log, 'text_sheets.py', langs, X, 'EN') and py(log, 'text_sheets.py', langs, X, 'ES')
+          and stage('text') and py(log, 'text_sheets.py', langs, X, 'EN') and py(log, 'text_sheets.py', langs, X, 'ES')
           and py(log, 'port_text.py', X)
-          and py(log, 'darkness.py', R, OPT['rooms']) and py(log, 'nonslider.py', R, OPT['rooms'])
+          and stage('room tables') and py(log, 'darkness.py', R, OPT['rooms']) and py(log, 'nonslider.py', R, OPT['rooms'])
           and py(log, 'pantheons.py', R) and py(log, 'gg_doors.py', R)
           and py(log, 'additive.py', f'{X}/additive.txt') and py(log, 'area_titles.py', f'{X}/area_titles.txt'))
     if not ok: return False
     cp(f'{T}/data/gg_statues.txt', f'{X}/gg_statues.txt')
     cp(lookup('music_cues.txt'), f'{X}/music_cues.txt')
     cp(lookup('native_prefabs.txt'), f'{X}/native_prefabs.txt')
-    return (py(log, 'build_music.py', f'{R}/music') and py(log, 'code_sfx.py', R, f'{TOP}/source')
+    return (stage('music (the longest part of this step)') and py(log, 'build_music.py', f'{R}/music')
+            and stage('sound effects') and py(log, 'code_sfx.py', R, f'{TOP}/source')
             and py(log, 'zwrap.py', *[f'{G}/{n}.spr' for n in ('knight', 'enemies', 'hud', 'ui', 'dialog', 'font_text',
                                                                'font_menu', 'font_big', 'stagmenu')]))
 
@@ -453,12 +462,12 @@ def step_hd_objects(log): return run_rooms('hd_objects', log, lambda r, l: py(l,
 
 def step_hd_gamedata(log):
     d = f'{W}/hd_sprites'; os.makedirs(d, exist_ok=True)
-    if not (py(log, 'build_sprites.py', d, 'knight', 'enemies', env=child_env(HK_XD='2'))
+    if not (stage('HD sprites') and py(log, 'build_sprites.py', d, 'knight', 'enemies', env=child_env(HK_XD='2'))
             and py(log, 'spr_to_rgba4.py', f'{d}/knight.spr', f'{d}/enemies.spr')
             and py(log, 'zwrap.py', f'{d}/knight.spr', f'{d}/enemies.spr')): return False
     for f in ('knight', 'enemies'):
         rm(f'{RH}/gfx/{f}.spr'); cp(f'{d}/{f}.spr', f'{RH}/gfx/{f}.spr')
-    return py(log, 'build_ui_hd.py', R, RH) and \
+    return stage('HD menus') and py(log, 'build_ui_hd.py', R, RH) and \
         py(log, 'zwrap.py', *[f'{RH}/gfx/{n}.spr' for n in ('hud', 'ui', 'dialog', 'font_text', 'font_menu', 'font_big')])
 
 

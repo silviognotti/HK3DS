@@ -11,6 +11,7 @@ R = sys.argv[1]
 FMT = '<BBHffffhh32s32s96s'; ES = struct.calcsize(FMT); GATE = 8
 EOFF = struct.calcsize('<BBHffffhh32s32s')
 GUIDS = [g for g, c in BO.SCRIPT_GUIDS.items() if c.startswith('DeactivateIfPlayerdata')]
+GUIDB = [g.encode() for g in GUIDS]
 rooms = sys.argv[2:] or sorted(os.path.basename(p)[:-5] for p in glob.glob(os.path.join(R, '*.room')))
 
 def conditions(scene):
@@ -42,9 +43,10 @@ total = 0
 for room in rooms:
     sp = BR.scene_path(room); p = os.path.join(R, room + '.room')
     if not sp or not os.path.exists(p): continue
-    if len(sys.argv) <= 2:      # quick filter: the scene uses one of the DeactivateIfPlayerdata* scripts and has a door
-        t = open(sp, encoding='utf-8', errors='ignore').read()
-        if 'isADoor' not in t or not any(g in t for g in GUIDS): continue
+    # quick filter, always: only a scene that uses one of the DeactivateIfPlayerdata* scripts and has a door is parsed
+    # (3 of the 480; parsing every scene took an hour or more on some PCs, issue #17)
+    with open(sp, 'rb') as f: t = f.read()
+    if b'isADoor' not in t or not any(g in t for g in GUIDB): continue
     conds = conditions(sp)
     if not conds: continue
     raw = open(p, 'rb').read(); wrapped = raw[:4] == b'HKZ1'
