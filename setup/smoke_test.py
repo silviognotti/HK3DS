@@ -160,12 +160,17 @@ try:
     import threading, http.server, zipfile, io
     zb = io.BytesIO()
     with zipfile.ZipFile(zb, 'w') as z: z.writestr('ffmpeg/bin/ffmpeg.exe', os.urandom(200000))
-    ZIP, hits = zb.getvalue(), {}
+    import tarfile
+    tb = io.BytesIO()
+    with tarfile.open(fileobj=tb, mode='w:xz') as tf:
+        ti = tarfile.TarInfo('AssetRipper/AssetRipper.GUI.Free'); data = os.urandom(50000); ti.size = len(data)
+        tf.addfile(ti, io.BytesIO(data))
+    ZIP, TXZ, hits = zb.getvalue(), tb.getvalue(), {}
     class H(http.server.BaseHTTPRequestHandler):
         def log_message(self, *a): pass
         def do_GET(self):
             hits[self.path] = hits.get(self.path, 0) + 1
-            body = {'/good.zip': ZIP, '/page.zip': b'<!DOCTYPE html><html>blocked</html>'}.get(self.path)
+            body = {'/good.zip': ZIP, '/good.tar.xz': TXZ, '/page.zip': b'<!DOCTYPE html><html>blocked</html>'}.get(self.path)
             if self.path == '/flaky.zip':
                 if hits[self.path] == 1:       # the first time: the connection drops partway
                     self.send_response(200); self.send_header('Content-Length', str(len(ZIP))); self.end_headers()
@@ -182,6 +187,7 @@ try:
         try: S.download(f'{base}/{name}', dest, name); return S.archive_ok(dest)
         except RuntimeError as e: return str(e)
     check('download: a whole file', get('good.zip') is True)
+    check('download: a whole .tar.xz (macOS and Linux AssetRipper)', get('good.tar.xz') is True)
     check('download: a dropped connection is tried again', get('flaky.zip') is True and hits.get('/flaky.zip') == 2)
     r = get('page.zip')
     check('download: a web page in place of the file is refused', isinstance(r, str) and 'web page' in r, repr(r))

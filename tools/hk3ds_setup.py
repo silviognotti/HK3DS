@@ -141,11 +141,11 @@ def vtuple(v): return tuple(int(x) for x in re.findall(r'\d+', v))
 
 # ---------------------------------------------------------------------------------------------------------------
 # downloads
-def archive_ok(path):
-    """is this a whole .zip / .tar.xz? (a download cut short, or a web page an antivirus or a proxy put in its place,
-    isn't: issue #20)"""
+def archive_ok(path, name=None):
+    """is this a whole .zip / .tar.xz (by name: path's own, or the name it will have)? A download cut short, or a web
+    page an antivirus or a proxy put in its place, isn't (issue #20)"""
     try:
-        if path.endswith('.tar.xz'):
+        if (name or path).endswith('.tar.xz'):
             import tarfile
             with tarfile.open(path, 'r:xz') as tf: return bool(tf.getmembers())
         with zipfile.ZipFile(path) as zf: return zf.testzip() is None
@@ -184,7 +184,7 @@ def download(url, dest, what, tries=3):
             continue
         if total and done != total:
             err = f'the download stopped early ({done / 1e6:.1f} of {total / 1e6:.1f} MB)'
-        elif dest.endswith(('.zip', '.tar.xz')) and not archive_ok(tmp):
+        elif dest.endswith(('.zip', '.tar.xz')) and not archive_ok(tmp, dest):
             with open(tmp, 'rb') as f: head = f.read(512).lstrip().lower()
             err = ('what came back was a web page, not the file (a firewall, an antivirus or a proxy may be blocking '
                    'github.com downloads)' if head.startswith((b'<', b'<!doctype')) else 'the download was damaged')
