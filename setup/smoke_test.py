@@ -181,7 +181,7 @@ try:
     srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H); srv.daemon_threads = True
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     base = f'http://127.0.0.1:{srv.server_address[1]}'
-    S.time.sleep = lambda s: None
+    real_sleep = S.time.sleep; S.time.sleep = lambda s: None       # (no waits between tries; put back below)
     def get(name):
         dest = os.path.join(tmp, 'dl_' + name)
         try: S.download(f'{base}/{name}', dest, name); return S.archive_ok(dest)
@@ -191,9 +191,13 @@ try:
     check('download: a dropped connection is tried again', get('flaky.zip') is True and hits.get('/flaky.zip') == 2)
     r = get('page.zip')
     check('download: a web page in place of the file is refused', isinstance(r, str) and 'web page' in r, repr(r))
+    S.time.sleep = real_sleep
     srv.shutdown()
 except Exception as e:
     check('download', False, repr(e))
+finally:
+    import time as _t
+    if _t.sleep.__name__ == '<lambda>': _t.sleep = real_sleep
 
 # 5. (Windows, or HK3DS_SMOKE_DOWNLOADS=1) the downloads: ffmpeg with the Vorbis encoder build_music.py uses, and
 #    AssetRipper started the way export_game() starts it, answering its web commands
