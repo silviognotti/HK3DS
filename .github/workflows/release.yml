@@ -2,6 +2,7 @@
 # main, Publish. This then attaches the files, built from the code only (no game files are in this repository or in
 # the release), and adds the notes from CHANGELOG.md:
 #   HK3DS-Setup.exe      the Windows setup (setup/launcher.c): builds the game data from the player's own Hollow Knight
+#   HK3DS-Setup-Mac.command   the same for macOS (setup/HK3DS-Setup-Mac.command)
 #   hk3ds.cia, hk3ds_hd.cia, hk3ds.3dsx   the game's code, the same for everyone (useless without that game data)
 #   hk3ds-setup-src.zip  this version's tools, which HK3DS-Setup.exe downloads
 # (Actions -> Release -> Run workflow does it again for an existing release's tag.)
@@ -62,12 +63,16 @@ jobs:
             echo "AssetRipper, builds the game data from it, and puts everything on your 3DS SD card. The first build takes a"
             echo "few hours. Windows may warn that the program is unrecognised (it isn't signed): **More info → Run anyway**."
             echo
+            echo "**Mac: download HK3DS-Setup-Mac.command**, then in Terminal: \`bash ~/Downloads/HK3DS-Setup-Mac.command\`."
+            echo "It needs Python 3.9+ (python.org) and ffmpeg (\`brew install ffmpeg-full\`), and does the same as the Windows setup."
+            echo
             echo "The .cia and .3dsx files here are the game's code only: they need the game data that HK3DS Setup (or"
             echo "\`tools/build.sh\` on Linux) builds from your own copy of the game. No game files are in this release."
             echo
             awk -v v="$v" '/^## / { if (on) exit; if (index($0, "v" v)) on = 1 } on' CHANGELOG.md
           } > notes.md
-          sha256sum HK3DS-Setup.exe hk3ds.cia hk3ds_hd.cia hk3ds.3dsx hk3ds-setup-src.zip > SHA256SUMS.txt
+          cp setup/HK3DS-Setup-Mac.command .
+          sha256sum HK3DS-Setup.exe HK3DS-Setup-Mac.command hk3ds.cia hk3ds_hd.cia hk3ds.3dsx hk3ds-setup-src.zip > SHA256SUMS.txt
           cat notes.md SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
@@ -77,6 +82,7 @@ jobs:
           make_latest: true
           files: |
             HK3DS-Setup.exe
+            HK3DS-Setup-Mac.command
             hk3ds.cia
             hk3ds_hd.cia
             hk3ds.3dsx

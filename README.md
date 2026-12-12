@@ -54,6 +54,14 @@ If the window gets closed or the PC restarts, run it again: it carries on where 
 out, run it again: it rebuilds only what changed (often nothing but the CIA). Nothing of the game leaves your PC. If
 something goes wrong, `setup.log` in the build folder says what; attach it to an issue.
 
+## Easy setup (Mac)
+1. Install [Python](https://www.python.org/downloads/) (3.9 or newer) and ffmpeg (`brew install ffmpeg-full`, with
+   [Homebrew](https://brew.sh): the plain `ffmpeg` can't encode the music).
+2. Download **HK3DS-Setup-Mac.command** from the [latest release](https://github.com/silviognotti/HK3DS/releases/latest),
+   then in Terminal: `bash ~/Downloads/HK3DS-Setup-Mac.command`
+3. It asks the same questions and does the same as the Windows setup, keeping its files in
+   `~/Library/Application Support/HK3DS`. Then install the CIA with FBI.
+
 ## Building it
 
 This is what HK3DS Setup does, by hand. The build converts your own copy of Hollow Knight into the port's data, then
@@ -200,7 +208,7 @@ fixes that for HD recordings.
 source/    the game (C, libctru + citro2d); source/ext/ has the bundled libraries
 host/      the PC stand-in for testing
 tools/     the converters (Python) and test scripts; tools/build.py and tools/build.sh run them all
-setup/     HK3DS-Setup.exe (launcher.c), which runs tools/hk3ds_setup.py
+setup/     HK3DS-Setup.exe (launcher.c) and HK3DS-Setup-Mac.command, which run tools/hk3ds_setup.py
 cia/       CIA metadata (.rsf)
 install/   the Wi-Fi installer (bundles segno for the QR code)
 ```

@@ -249,8 +249,11 @@ def step_check(log):
             ok(f'Python package {pkg}')
         else:
             no(f'Python package {pkg}', f'"{PY}" -m pip install {pkg}')
-    if shutil.which('ffmpeg', path=ENV['PATH']): ok('ffmpeg')
-    else: no('ffmpeg', 'install ffmpeg (sound and music) and put it on your PATH (in WSL: the apt one, not the snap)')
+    ff = shutil.which('ffmpeg', path=ENV['PATH'])
+    if not ff: no('ffmpeg', 'install ffmpeg (sound and music) and put it on your PATH (in WSL: the apt one, not the snap)')
+    elif 'libvorbis' not in subprocess.run([ff, '-hide_banner', '-encoders'], capture_output=True, text=True).stdout:
+        no('ffmpeg with libvorbis', "this ffmpeg can't encode the music (Vorbis): on a Mac, brew install ffmpeg-full")
+    else: ok('ffmpeg')
     say(f'Checking the exports in {HKDATA}')
     for d in ('ex/Scenes', 'ex/GameObject', 'ex/MonoBehaviour', 'ex/Texture2D', 'ex/Sprite', 'ex/AudioClip', 'ex/Font',
               'ex/Resources/languages', 'hs/Texture2D', 'Assembly-CSharp'):

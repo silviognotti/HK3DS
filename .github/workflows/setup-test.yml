@@ -4,7 +4,7 @@
 name: Setup test
 on:
   push:
-    paths: ['setup/**', 'tools/build.py', 'tools/hk3ds_setup.py', 'tools/mkromfs.py', 'tools/winfix/**', 'Makefile', 'cia/**',
+    paths: ['setup/**', 'tools/build.py', 'tools/hk3ds_setup.py', 'tools/hkcommon.py', 'tools/tk2d.py', 'tools/mkromfs.py', 'tools/winfix/**', 'Makefile', 'cia/**',
             '.github/workflows/setup-test.yml', '.github/workflows/release.yml']
   workflow_dispatch:
   workflow_run:                  # after a release is published and its files attached: test them as a player gets them
@@ -48,6 +48,28 @@ jobs:
         run: |
           & "$env:LOCALAPPDATA\HK3DS\python\python.exe" "$env:LOCALAPPDATA\HK3DS\src\setup\smoke_test.py" "$env:LOCALAPPDATA\HK3DS\src"
           if ($LASTEXITCODE -ne 0) { throw 'smoke test failed' }
+
+  # the same on a Mac (GitHub's are Apple Silicon): HK3DS-Setup-Mac.command makes its venv with this commit's tools,
+  # then the smoke test, with the Mac AssetRipper and Homebrew's ffmpeg-full
+  mac:
+    if: github.event_name != 'workflow_run'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: ffmpeg
+        run: brew install ffmpeg-full
+      - name: HK3DS-Setup-Mac.command
+        env:
+          HK3DS_SRC_URL: https://github.com/${{ github.repository }}/archive/${{ github.sha }}.zip
+        run: |
+          bash setup/HK3DS-Setup-Mac.command --prepare < /dev/null
+          H="$HOME/Library/Application Support/HK3DS"
+          test -x "$H/venv/bin/python3" && test -f "$H/src/tools/hk3ds_setup.py"
+      - name: Smoke test
+        env: { HK3DS_SMOKE_DOWNLOADS: '1' }
+        run: |
+          H="$HOME/Library/Application Support/HK3DS"
+          "$H/venv/bin/python3" "$H/src/setup/smoke_test.py" "$H/src"
 
   # the release's build steps (.github/workflows/release.yml), without publishing anything
   release-build:
@@ -117,3 +139,18 @@ jobs:
         run: |
           & "$env:LOCALAPPDATA\HK3DS\python\python.exe" "$env:LOCALAPPDATA\HK3DS\src\setup\smoke_test.py" "$env:LOCALAPPDATA\HK3DS\src"
           if ($LASTEXITCODE -ne 0) { throw 'smoke test failed' }
+
+  published-mac:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+    runs-on: macos-latest
+    steps:
+      - name: The newest release's HK3DS-Setup-Mac.command
+        run: |
+          brew install ffmpeg-full
+          curl -fLO https://github.com/${{ github.repository }}/releases/latest/download/HK3DS-Setup-Mac.command
+          bash HK3DS-Setup-Mac.command --prepare < /dev/null
+      - name: Smoke test with the release's tools
+        env: { HK3DS_SMOKE_DOWNLOADS: '1' }
+        run: |
+          H="$HOME/Library/Application Support/HK3DS"
+          "$H/venv/bin/python3" "$H/src/setup/smoke_test.py" "$H/src"

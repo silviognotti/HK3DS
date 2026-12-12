@@ -35,6 +35,16 @@ Everything in those rooms runs the game's own scripts (PlayMaker state machines 
 - **Music**: each room's music and ambience follow the game's music cues and music regions.
 - Glow and light sprites are drawn with additive blending, like in the game.
 
+## v1.1.5: HK3DS Setup for Mac
+- **HK3DS-Setup-Mac.command** (on the release page) does on a Mac what HK3DS-Setup.exe does on Windows: it finds
+  Hollow Knight through Steam (or asks), exports it with the Mac version of AssetRipper, builds the game data, gets
+  the CIA and copies everything to the SD card. Run it from Terminal (`bash ~/Downloads/HK3DS-Setup-Mac.command`);
+  it needs Python 3.9 or newer and ffmpeg (`brew install ffmpeg-full`: Homebrew's plain `ffmpeg` has no Vorbis
+  encoder for the music since 2026). The setup and the build check for that encoder. The Python packages go into its own folder.
+- The setup (`tools/hk3ds_setup.py`, on any system) installs the Python packages the build uses by itself, into a
+  venv, when they're missing. `--prepare` does just that.
+- The game itself is unchanged: a v1.1.3 or v1.1.4 build needs nothing new.
+
 ## Fixes in v1.1.4: HK3DS Setup
 - **HK3DS Setup stopped at step 3** saying the texture export had no `atlas0_325.png`. AssetRipper numbers the
   game's 340 textures named `atlas0` in an order that changes with the game's version, so `_325` isn't the Knight's

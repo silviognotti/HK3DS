@@ -3,9 +3,12 @@
 
 It finds the game (Steam or GOG, or asks), exports it with AssetRipper, converts it with tools/build.py, gets the
 game's code (the .cia, the same for everyone) from this version's GitHub release, and copies everything to the SD
-card. HK3DS-Setup.exe runs this on Windows; it also runs on Linux:
+card. HK3DS-Setup.exe runs this on Windows, setup/HK3DS-Setup-Mac.command on macOS; it also runs on Linux:
 
   python3 tools/hk3ds_setup.py [options]
+
+It needs Python 3.9 or newer and ffmpeg with the Vorbis encoder (on a Mac: brew install ffmpeg-full). The Python packages the build uses are
+installed by itself, into its own folder (a venv), the first time.
 
 Options:
   --game DIR       the Hollow Knight folder (default: found through Steam or GOG)
@@ -16,9 +19,11 @@ Options:
   --yes            take every default without asking
   --rebuild        build everything again from the export (keeps the export)
   --reexport       export the game again too
+  --prepare        only get the Python packages ready, then stop
 Everything is remembered: run it again after a failure, a closed window or a restart, and it carries on.
 """
-import os, sys, re, json, time, shutil, socket, zipfile, subprocess, threading, urllib.request, urllib.parse, traceback
+import os, sys, re, json, time, shutil, socket, zipfile, subprocess, threading, platform, urllib.request, urllib.parse
+import traceback
 
 REPO = 'silviognotti/HK3DS'
 AR_VERSION = '2.0.0'
@@ -27,6 +32,8 @@ GOG_ID = '1308320804'
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 TOP = os.path.dirname(TOOLS)
 IS_WIN = os.name == 'nt'
+IS_MAC = sys.platform == 'darwin'
+PACKAGES = (('numpy', 'numpy'), ('PIL', 'Pillow'), ('yaml', 'PyYAML'), ('cryptography', 'cryptography'))
 TITLE_IDS = {'std': '000400000F4C3D00', 'hd': '000400000F4C3E00'}
 DATAFILE = {'std': 'hk3ds_std.romfs', 'hd': 'hk3ds_hd.romfs'}
 CIA = {'std': 'hk3ds.cia', 'hd': 'hk3ds_hd.cia'}
@@ -36,12 +43,13 @@ ARGS = {}
 
 
 def home():
-    """where the setup keeps its settings and its tools (AssetRipper, ffmpeg): HK3DS_HOME (set by HK3DS-Setup.exe),
-    else %LOCALAPPDATA%/HK3DS or ~/.local/share/hk3ds"""
+    """where the setup keeps its settings and its tools (AssetRipper, ffmpeg): HK3DS_HOME (set by HK3DS-Setup.exe and
+    HK3DS-Setup-Mac.command), else %LOCALAPPDATA%/HK3DS, ~/Library/Application Support/HK3DS or ~/.local/share/hk3ds"""
     h = os.environ.get('HK3DS_HOME')
     if not h:
-        h = os.path.join(os.environ['LOCALAPPDATA'], 'HK3DS') if IS_WIN and os.environ.get('LOCALAPPDATA') \
-            else os.path.expanduser('~/.local/share/hk3ds')
+        if IS_WIN and os.environ.get('LOCALAPPDATA'): h = os.path.join(os.environ['LOCALAPPDATA'], 'HK3DS')
+        elif IS_MAC: h = os.path.expanduser('~/Library/Application Support/HK3DS')
+        else: h = os.path.expanduser('~/.local/share/hk3ds')
     os.makedirs(h, exist_ok=True)
     return h
 
@@ -91,11 +99,36 @@ def free_space(path):
     return shutil.disk_usage(p).free
 
 
+_CAFFEINE = []
+
+
 def keep_awake(on=True):
     """no sleep while a build runs for hours (Windows; the screen can still turn off)"""
     if IS_WIN:
         import ctypes
         ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | (0x00000001 if on else 0))
+    elif IS_MAC and on and shutil.which('caffeinate') and not _CAFFEINE:
+        _CAFFEINE.append(subprocess.Popen(['caffeinate', '-i', '-w', str(os.getpid())]))
+
+
+def ensure_packages(argv):
+    """the Python packages the build uses (HK3DS-Setup.exe's own Python has them). Where they're missing, a venv in the
+    setup's folder gets them, and the setup starts again inside it: nothing is installed into the system's Python."""
+    import importlib.util
+    if sys.version_info < (3, 9):
+        die(f'HK3DS needs Python 3.9 or newer (this is {sys.version.split()[0]}): get it from python.org')
+    missing = [pkg for mod, pkg in PACKAGES if importlib.util.find_spec(mod) is None]
+    if not missing: return
+    venv = os.path.join(home(), 'venv')
+    if os.path.realpath(sys.prefix) != os.path.realpath(venv):
+        vpy = os.path.join(venv, 'Scripts', 'python.exe') if IS_WIN else os.path.join(venv, 'bin', 'python3')
+        if not os.path.isfile(vpy):
+            print(f'Setting up the Python packages the build uses, once ({", ".join(missing)})...', flush=True)
+            if subprocess.run([sys.executable, '-m', 'venv', venv]).returncode != 0 or not os.path.isfile(vpy):
+                die('could not make a Python environment for the packages (on Debian or Ubuntu: sudo apt install python3-venv)')
+        sys.exit(subprocess.run([vpy, os.path.abspath(__file__), *argv]).returncode)
+    r = subprocess.run([sys.executable, '-m', 'pip', 'install', '--disable-pip-version-check', '-q', *missing])
+    if r.returncode != 0: die('could not install the Python packages ' + ', '.join(missing) + ' (see above)')
 
 
 def version():
@@ -132,12 +165,27 @@ def download(url, dest, what):
     out(f'  {what}: downloaded')
 
 
+def has_vorbis(ff):
+    """does this ffmpeg have the Vorbis encoder the music needs (libvorbis)? Homebrew's plain ffmpeg doesn't, since
+    2026 (brew install ffmpeg-full has it)"""
+    try:
+        r = subprocess.run([ff, '-hide_banner', '-encoders'], capture_output=True, text=True, timeout=60)
+        return 'libvorbis' in r.stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
 def ffmpeg_dir():
-    """a folder holding ffmpeg: the one on PATH, else (Windows) a copy downloaded once into the setup's folder"""
-    if shutil.which('ffmpeg'):
-        return os.path.dirname(shutil.which('ffmpeg'))
+    """a folder holding an ffmpeg with the Vorbis encoder: the one on PATH, Homebrew's ffmpeg-full, else (Windows) a
+    copy downloaded once into the setup's folder"""
+    cands = [shutil.which('ffmpeg')] + [f'{b}/opt/ffmpeg-full/bin/ffmpeg' for b in ('/opt/homebrew', '/usr/local')]
+    for ff in cands:
+        if ff and os.path.isfile(ff) and has_vorbis(ff): return os.path.dirname(ff)
     if not IS_WIN:
-        die('ffmpeg is missing: install it (sudo apt install ffmpeg) and run this again.')
+        if IS_MAC:
+            die('HK3DS needs ffmpeg with the Vorbis encoder (for the music): brew install ffmpeg-full (with Homebrew, '
+                'from brew.sh), then run this again. (Homebrew\'s plain "ffmpeg" no longer has it.)')
+        die('HK3DS needs ffmpeg with the Vorbis encoder (for the music): sudo apt install ffmpeg, then run this again.')
     d = os.path.join(home(), 'bin', 'ffmpeg')
     exe = os.path.join(d, 'ffmpeg.exe')
     if os.path.isfile(exe): return d
@@ -162,7 +210,12 @@ def ffmpeg_dir():
 def assetripper():
     """AssetRipper's program, downloaded once from its GitHub release"""
     d = os.path.join(home(), 'bin', f'AssetRipper-{AR_VERSION}')
-    name = 'AssetRipper_win_x64.zip' if IS_WIN else 'AssetRipper_linux_x64.zip'
+    arm = platform.machine().lower() in ('arm64', 'aarch64')
+    # 2.0.0's builds: .zip for Windows, .tar.xz for macOS and Linux (an Apple Silicon Mac falls back to the Intel build)
+    system = 'win' if IS_WIN else 'mac' if IS_MAC else 'linux'
+    archs = (['arm64', 'x64'] if IS_WIN or IS_MAC else ['arm64']) if arm else ['x64']
+    names = [f'AssetRipper_{system}_{a}{e}' for a in archs for e in ('.tar.xz', '.zip')]
+    if IS_WIN: names = [n for n in names if n.endswith('.zip')]
     def find():
         if not os.path.isdir(d): return None
         cands = []
@@ -176,14 +229,32 @@ def assetripper():
     exe = find()
     if exe: return exe
     os.makedirs(d, exist_ok=True)
-    z = os.path.join(d, name)
-    download(f'https://github.com/AssetRipper/AssetRipper/releases/download/{AR_VERSION}/{name}', z,
-             f'AssetRipper {AR_VERSION} (exports the game)')
-    with zipfile.ZipFile(z) as zf: zf.extractall(d)
+    for name in names:
+        z = os.path.join(d, name)
+        try:
+            download(f'https://github.com/AssetRipper/AssetRipper/releases/download/{AR_VERSION}/{name}', z,
+                     f'AssetRipper {AR_VERSION} (exports the game)')
+            break
+        except RuntimeError as e:
+            out('  ' + str(e))
+    else:
+        die(f'could not download AssetRipper {AR_VERSION} for this system ({", ".join(names)})')
+    if z.endswith('.tar.xz'):
+        import tarfile
+        with tarfile.open(z, 'r:xz') as tf:           # (keeps the programs' file modes)
+            try: tf.extractall(d, filter='data')
+            except TypeError: tf.extractall(d)
+    elif not IS_WIN and shutil.which('unzip'):
+        subprocess.run(['unzip', '-q', '-o', z, '-d', d], check=True)
+    else:
+        with zipfile.ZipFile(z) as zf: zf.extractall(d)
     os.remove(z)
     exe = find()
     if not exe: die(f'the AssetRipper download has no program in it ({d})')
-    if not IS_WIN: os.chmod(exe, 0o755)
+    if not IS_WIN:
+        os.chmod(exe, 0o755)
+    if IS_MAC:          # a program downloaded by a script carries no quarantine flag, but clear it anyway
+        subprocess.run(['xattr', '-dr', 'com.apple.quarantine', d], stderr=subprocess.DEVNULL)
     return exe
 
 
@@ -518,7 +589,7 @@ def sd_cards():
         roots = [f'{c}:\\' for i, c in enumerate(string.ascii_uppercase) if mask & (1 << i) and c not in 'AB']
     else:
         roots = []
-        for base in ('/media', f'/media/{os.environ.get("USER", "")}', f'/run/media/{os.environ.get("USER", "")}', '/mnt'):
+        for base in ('/Volumes', '/media', f'/media/{os.environ.get("USER", "")}', f'/run/media/{os.environ.get("USER", "")}', '/mnt'):
             try: roots += [os.path.join(base, d) for d in os.listdir(base)]
             except OSError: pass
     res = []
@@ -617,6 +688,7 @@ def parse(argv):
         elif a == '--sd': ARGS['sd'] = val()
         elif a == '--no-sd': ARGS['no_sd'] = True
         elif a == '--yes': ARGS['yes'] = True
+        elif a == '--prepare': ARGS['prepare'] = True
         elif a == '--rebuild': ARGS['rebuild'] = True
         elif a == '--reexport': ARGS['reexport'] = True; ARGS['rebuild'] = True
         elif a in ('-h', '--help'): print(__doc__); sys.exit(0)
@@ -626,6 +698,10 @@ def parse(argv):
 
 def main(argv):
     parse(argv)
+    ensure_packages(argv)
+    if ARGS.get('prepare'):
+        print(f'HK3DS Setup v{version()}: Python {sys.version.split()[0]} and its packages are ready ({sys.executable})')
+        return 0
     if IS_WIN:      # no "There is no disk in the drive" boxes while looking through card readers
         import ctypes
         ctypes.windll.kernel32.SetErrorMode(0x0001 | 0x8000)
