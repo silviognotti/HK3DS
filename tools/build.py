@@ -257,8 +257,10 @@ def step_check(log):
         p = f'{HKDATA}/{d}'
         if os.path.isdir(p) and any(os.scandir(p)): ok(f'{d}/')
         else: no(f'{d}/', "see README.md, 'Export the game'")
-    if os.path.isfile(f'{HKDATA}/hs/Texture2D/atlas0_325.png'): ok('hs/Texture2D/atlas0_325.png')
-    else: no('hs/Texture2D/atlas0_325.png', "the Knight's atlas: the texture dump looks different from the one README.md describes")
+    try: natlas = len([f for f in os.listdir(f'{HKDATA}/hs/Texture2D') if f.startswith('atlas') and f.endswith('.png')])
+    except OSError: natlas = 0
+    if natlas >= 50: ok(f'hs/Texture2D/atlas*.png ({natlas})')
+    else: no('hs/Texture2D/atlas*.png', "the texture dump's atlases: export the Primary Content again (README.md)")
     if OPT['compile']:
         if have_devkitpro():
             ok('devkitPro (compiles the code)')

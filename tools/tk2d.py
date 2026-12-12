@@ -43,7 +43,7 @@ def knight_atlas(coll):
     4096x4096 atlas0_<n> whose number changes between exports), else the texture dump's atlas0_325, which older exports
     didn't link. Taking atlas0_325 from an export that does link it cut his frames out of some other atlas."""
     g = coll['textures'][0] if coll['textures'] else None
-    return metamap('Texture2D').get(g) or KNIGHT_ATLAS
+    return metamap('Texture2D').get(g) or knight_atlas_dump()
 
 def collection_texture(coll, idx=0):
     if coll['name'] == 'Knight': return knight_atlas(coll)
@@ -97,24 +97,30 @@ def match_texture_for(coll, idx=0):
     cands.sort(reverse=True); print('    top:', [(round(c[0], 3), os.path.basename(c[1])) for c in cands[:4]])
     return best
 
-_tex_override = {('Dialogue Cln', 0): f'{ROOT}/hs/Texture2D/atlas0_317.png',   # verified by eye (score 0.24)
-                 # just under the 0.3 the matcher trusts on its own, each verified by eye (frames rendered from the atlas):
-                 # these had been left blank (1x1 frames): the Mantis Warriors were invisible, the Collector too...
-                 ('Mantis_v02', 0): f'{ROOT}/hs/Texture2D/atlas0_245.png',            # 0.286
-                 ('Collector Cln', 0): f'{ROOT}/hs/Texture2D/atlas0_288.png',         # 0.282
-                 ('Kings Guard Cln', 0): f'{ROOT}/hs/Texture2D/atlas0_104.png',       # 0.300 (Kingsmoulds)
-                 ('Abyss Tendrils Cln', 0): f'{ROOT}/hs/Texture2D/atlas0_143.png',    # 0.223
-                 ('Waterways Crank', 0): f'{ROOT}/hs/Texture2D/atlas0_113.png',       # 0.229
-                 ('Debris', 0): f'{ROOT}/hs/Texture2D/atlas0_160.png',                # 0.254 (breakable poles)
-                 ('UI Journal Cln', 0): f'{ROOT}/hs/Texture2D/atlas0_322.png'}        # 0.289 (the journal's quill)
+# collections the export doesn't link to a texture, whose atlas the matcher scores just under the 0.3 it trusts on its
+# own: their atlases in the texture dump, by size and pixels (atlas0_<n> in the export this was built from: the number
+# changes with the game's version and the export). Each was verified by eye (frames rendered from the atlas): these had
+# been left blank (1x1 frames): the Mantis Warriors were invisible, the Collector too...
+_tex_pixels = {('Dialogue Cln', 0): (512, 512, '1028d9beb56eed1a'),          # atlas0_317, score 0.24
+               ('Mantis_v02', 0): (512, 512, '464eae3cc81159bc'),            # atlas0_245, 0.286
+               ('Collector Cln', 0): (4096, 4096, 'e35d426c9d6be1d3'),       # atlas0_288, 0.282
+               ('Kings Guard Cln', 0): (1024, 1024, '8ba98089a364735b'),     # atlas0_104, 0.300 (Kingsmoulds)
+               ('Abyss Tendrils Cln', 0): (2048, 4096, 'dec9719d2d1cc924'),  # atlas0_143, 0.223
+               ('Waterways Crank', 0): (1024, 1024, '2ace29d4442ed214'),     # atlas0_113, 0.229
+               ('Debris', 0): (2048, 2048, '831db42a0e0641ae'),              # atlas0_160, 0.254 (breakable poles)
+               ('UI Journal Cln', 0): (1024, 2048, '035b1f7d01daf094')}      # atlas0_322, 0.289 (the journal's quill)
+_tex_override = {}
 def collection_texture(coll, idx=0):
     if coll['name'] == 'Knight': return knight_atlas(coll)
     g = coll['textures'][idx] if idx < len(coll['textures']) else None
     p = texture_path(g) if g else None
     if p: return p
     key = (coll['name'], idx)
+    if key not in _tex_override and key in _tex_pixels:
+        _tex_override[key] = hs_by_pixels(*_tex_pixels[key])
+        if not _tex_override[key]: del _tex_override[key]          # (another game version's art: the matcher's best)
     if key not in _tex_override:
         b = match_texture_for(coll, idx)
-        _tex_override[key] = b[1] if b and b[0] > 0.3 else None
+        _tex_override[key] = b[1] if b and (b[0] > 0.3 or (key in _tex_pixels and b[0] > 0.2)) else None
         print('  matched texture for', coll['name'], idx, '->', os.path.basename(b[1]) if b else None, round(b[0], 3) if b else None)
     return _tex_override[key]

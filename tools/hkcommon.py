@@ -4,9 +4,40 @@ import yaml
 Loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 ROOT = os.environ.get('HKDATA', 'hkdata')
 EX = f'{ROOT}/ex'
-# the Knight's tk2d atlas for exports that don't link it to his sprite collection: the texture dump's atlas0_325 (pixel
-# for pixel the same as the atlas this was first built from). Exports with .meta files link it (tk2d.knight_atlas).
-KNIGHT_ATLAS = os.environ.get('KNIGHT_ATLAS', f'{ROOT}/hs/Texture2D/atlas0_325.png')
+# the Knight's tk2d atlas for exports that don't link it to his sprite collection: the texture dump's atlas with
+# these pixels (atlas0_325 in the export this was built from; the number changes with the game's version and the
+# export). Exports with .meta files link it (tk2d.knight_atlas).
+KNIGHT_PIXELS = (512, 1024, '134d7c86a1efbea2')
+
+def knight_atlas_dump():
+    return os.environ.get('KNIGHT_ATLAS') or hs_by_pixels(*KNIGHT_PIXELS) or f'{ROOT}/hs/Texture2D/atlas0_325.png'
+
+def png_size(p):
+    with open(p, 'rb') as f: h = f.read(24)
+    return tuple(int.from_bytes(h[i:i + 4], 'big') for i in (16, 20)) if h[:8] == b'\x89PNG\r\n\x1a\n' else None
+
+_PIX = {}
+def hs_by_pixels(w, h, sha):
+    """The texture dump's PNG (hs/Texture2D) of size w x h whose RGBA pixels' SHA-1 starts with sha, or None. AssetRipper
+    numbers textures that share a name (atlas0_0 .. atlas0_339) in an order that changes with the game's version, so
+    the build names the few it needs by their pixels. The hashes are kept in $HKDATA/hs_pixels.pkl."""
+    cache = f'{ROOT}/hs_pixels.pkl'
+    if not _PIX:
+        try: _PIX.update(pickle.load(open(cache, 'rb')))
+        except (OSError, ValueError, EOFError): pass
+    changed = False
+    for p in sorted(glob.glob(f'{ROOT}/hs/Texture2D/*.png')):
+        if png_size(p) != (w, h): continue
+        k = (os.path.basename(p), os.path.getsize(p))
+        if k not in _PIX:
+            from PIL import Image
+            import hashlib
+            _PIX[k] = hashlib.sha1(Image.open(p).convert('RGBA').tobytes()).hexdigest(); changed = True
+        if _PIX[k].startswith(sha):
+            if changed: pickle.dump(_PIX, open(cache, 'wb'))
+            return p
+    if changed: pickle.dump(_PIX, open(cache, 'wb'))
+    return None
 
 # Tables keyed by asset guids fit only the export they were made from: AssetRipper gives assets new random guids on
 # every export (scripts keep theirs, which come from the class name). make_lookups.py makes them from your own export

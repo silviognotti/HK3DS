@@ -402,8 +402,15 @@ def export_game(game, work):
     tex = os.path.join(cont, 'Texture2D')
     if not os.path.isdir(os.path.join(assets, 'Scenes')):
         die(f'the export has no scenes ({assets}). AssetRipper\'s log: {ex}/assetripper.log')
-    if not os.path.isfile(os.path.join(tex, 'atlas0_325.png')):
-        die(f"the texture export has no atlas0_325.png ({tex}): this doesn't look like the game version HK3DS knows")
+    if not os.path.isdir(tex):          # (wherever this AssetRipper put it)
+        tex = next((t for t, _, fs in os.walk(cont) if os.path.basename(t) == 'Texture2D' and any(f.endswith('.png') for f in fs)), tex)
+    natlas = len([f for f in os.listdir(tex) if f.startswith('atlas') and f.endswith('.png')]) if os.path.isdir(tex) else 0
+    if natlas < 50:
+        if LOG[0]:                      # what the export does hold, for the report
+            for t, ds, fs in os.walk(cont):
+                if t.count(os.sep) - cont.count(os.sep) < 2: LOG[0].write(f'  {t}: {len(ds)} folders, {len(fs)} files\n')
+        die(f"the texture export ({tex}) has {natlas} atlases: the export went wrong. Please report it with setup.log")
+    out(f'  {natlas} texture atlases exported')
     out('  arranging the export')
     new = hk + '.new'
     if os.path.isdir(new): shutil.rmtree(new)

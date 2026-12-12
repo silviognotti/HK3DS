@@ -107,8 +107,9 @@ step_check() {
            hs/Texture2D Assembly-CSharp; do
     [ -d "$HKDATA/$d" ] && [ -n "$(ls -A "$HKDATA/$d" 2>/dev/null | head -1)" ] && ok "$d/" || no "$d/" "see README.md, 'Export the game'"
   done
-  [ -f "$HKDATA/hs/Texture2D/atlas0_325.png" ] && ok "hs/Texture2D/atlas0_325.png" \
-    || no "hs/Texture2D/atlas0_325.png" "the Knight's atlas: the texture dump looks different from the one README.md describes"
+  n=$(ls "$HKDATA"/hs/Texture2D/atlas*.png 2>/dev/null | wc -l)
+  [ "$n" -ge 50 ] && ok "hs/Texture2D/atlas*.png ($n)" \
+    || no "hs/Texture2D/atlas*.png" "the texture dump's atlases: export the Primary Content again (README.md)"
   if [ $COMPILE = 1 ]; then
     say "Checking devkitPro (to build the .3dsx / .cia; --no-compile skips this)"
     [ -n "$DEVKITPRO" ] && [ -n "$DEVKITARM" ] && ok "DEVKITPRO / DEVKITARM set" \

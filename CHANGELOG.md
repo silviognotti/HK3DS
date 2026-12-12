@@ -35,6 +35,13 @@ Everything in those rooms runs the game's own scripts (PlayMaker state machines 
 - **Music**: each room's music and ambience follow the game's music cues and music regions.
 - Glow and light sprites are drawn with additive blending, like in the game.
 
+## Fixes in v1.1.4: HK3DS Setup
+- **HK3DS Setup stopped at step 3** saying the texture export had no `atlas0_325.png`. AssetRipper numbers the
+  game's 340 textures named `atlas0` in an order that changes with the game's version, so `_325` isn't the Knight's
+  atlas in every copy. The setup and the build now check that the atlases are there at all, and the nine atlases
+  the build names (the Knight's, the Mantis Warriors', the Collector's, the Kingsmoulds'...) are found by their
+  pixels, whatever their number. The game itself is unchanged: a v1.1.3 build needs nothing new.
+
 ## v1.1.3: HK3DS Setup for Windows, and fixes
 - **HK3DS-Setup.exe** (on the release page) does the whole build on Windows by itself: it finds Hollow Knight through
   Steam or GOG (or asks for its folder), exports it with AssetRipper, converts it, downloads the game's code (the CIA,
