@@ -51,8 +51,8 @@ def tables(tree):
                     prow.append([round(min(xs), 4), round(min(ys), 4), round(max(xs), 4), round(max(ys), 4)]); anyp = True
                 elif sp and ct == 1 and sp.get('phys') == 1: prow.append(1); anyp = True
                 else: prow.append(0)
-            if anyb and g in blibs and any(isinstance(x, list) for x in brow): boxes[f'{g[:8]}:{cname}'] = brow
-            if anyp and g in plibs and any(isinstance(x, list) for x in prow): polys[f'{g[:8]}:{cname}'] = prow
+            if anyb and g in blibs: boxes[f'{g[:8]}:{cname}'] = brow
+            if anyp and g in plibs: polys[f'{g[:8]}:{cname}'] = prow
             if want_sid: sids[f'{g[:8]}:{cname}'] = [sid for _, sid, _ in c['frames']]
     return boxes, polys, sids
 

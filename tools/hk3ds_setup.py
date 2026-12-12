@@ -141,28 +141,59 @@ def vtuple(v): return tuple(int(x) for x in re.findall(r'\d+', v))
 
 # ---------------------------------------------------------------------------------------------------------------
 # downloads
-def download(url, dest, what):
+def archive_ok(path):
+    """is this a whole .zip / .tar.xz? (a download cut short, or a web page an antivirus or a proxy put in its place,
+    isn't: issue #20)"""
+    try:
+        if path.endswith('.tar.xz'):
+            import tarfile
+            with tarfile.open(path, 'r:xz') as tf: return bool(tf.getmembers())
+        with zipfile.ZipFile(path) as zf: return zf.testzip() is None
+    except Exception:
+        return False
+
+
+def download(url, dest, what, tries=3):
+    """url -> dest, tried up to three times. Python doesn't notice a connection that closes early (it just ends the
+    file), so the size is checked against the server's, and a .zip / .tar.xz is opened and checked whole."""
     tmp = dest + '.part'
     req = urllib.request.Request(url, headers={'User-Agent': 'HK3DS-Setup'})
-    try:
-        with urllib.request.urlopen(req, timeout=60) as r, open(tmp, 'wb') as f:
-            total = int(r.headers.get('Content-Length') or 0); done = 0; last = -1
-            while True:
-                b = r.read(1 << 20)
-                if not b: break
-                f.write(b); done += len(b)
-                pc = done * 100 // total if total else -1
-                if pc != last:
-                    last = pc
-                    print(f'\r  {what}: ' + (f'{pc}% of {total / 1e6:.0f} MB' if total else f'{done / 1e6:.0f} MB'),
-                          end='', flush=True)
-        print()
-    except Exception as e:
-        print()
-        if os.path.exists(tmp): os.remove(tmp)
-        raise RuntimeError(f'could not download {url}: {e}')
-    os.replace(tmp, dest)
-    out(f'  {what}: downloaded')
+    err = ''
+    for attempt in range(1, tries + 1):
+        if attempt > 1:
+            out(f'  {what}: {err}; trying again ({attempt} of {tries})')
+            time.sleep(5 * (attempt - 1))
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r, open(tmp, 'wb') as f:
+                total = int(r.headers.get('Content-Length') or 0); done = 0; last = -1
+                while True:
+                    b = r.read(1 << 20)
+                    if not b: break
+                    f.write(b); done += len(b)
+                    pc = done * 100 // total if total else -1
+                    if pc != last:
+                        last = pc
+                        print(f'\r  {what}: ' + (f'{pc}% of {total / 1e6:.0f} MB' if total else f'{done / 1e6:.0f} MB'),
+                              end='', flush=True)
+            print()
+        except Exception as e:
+            print()
+            if os.path.exists(tmp): os.remove(tmp)
+            err = f'could not download {url}: {e}'
+            if getattr(e, 'code', 0) == 404: break          # not there: trying again won't help
+            continue
+        if total and done != total:
+            err = f'the download stopped early ({done / 1e6:.1f} of {total / 1e6:.1f} MB)'
+        elif dest.endswith(('.zip', '.tar.xz')) and not archive_ok(tmp):
+            with open(tmp, 'rb') as f: head = f.read(512).lstrip().lower()
+            err = ('what came back was a web page, not the file (a firewall, an antivirus or a proxy may be blocking '
+                   'github.com downloads)' if head.startswith((b'<', b'<!doctype')) else 'the download was damaged')
+        else:
+            os.replace(tmp, dest)
+            out(f'  {what}: downloaded')
+            return
+        os.remove(tmp)
+    raise RuntimeError(err)
 
 
 def has_vorbis(ff):
@@ -202,7 +233,8 @@ def ffmpeg_dir():
     with zipfile.ZipFile(z) as zf:
         m = next((n for n in zf.namelist() if n.lower().endswith('/bin/ffmpeg.exe')), None)
         if not m: die('the ffmpeg download has no ffmpeg.exe in it')
-        with zf.open(m) as s, open(exe, 'wb') as t: shutil.copyfileobj(s, t)
+        with zf.open(m) as s, open(exe + '.part', 'wb') as t: shutil.copyfileobj(s, t)
+    os.replace(exe + '.part', exe)          # (a window closed halfway leaves no half an ffmpeg.exe)
     os.remove(z)
     return d
 
@@ -533,7 +565,7 @@ def update_steps(old, new):
             if parts[0].strip() == 'all': full = True
             std += [s for s in parts[0].split() if s not in ('-', 'all')]
             if len(parts) > 1: hd += [s for s in parts[1].split() if s != '-']
-    order = 'index lookups objects rooms install pack particles gamedata compile relink hd_copy hd_rooms hd_objects hd_gamedata hd_compile'.split()
+    order = 'index lookups objects rooms install pack particles tables gamedata text compile relink hd_copy hd_rooms hd_objects hd_gamedata hd_text hd_compile'.split()
     return full, sorted(set(std), key=order.index), sorted(set(hd), key=order.index)
 
 
@@ -704,7 +736,17 @@ def main(argv):
         return 0
     if IS_WIN:      # no "There is no disk in the drive" boxes while looking through card readers
         import ctypes
-        ctypes.windll.kernel32.SetErrorMode(0x0001 | 0x8000)
+        k32 = ctypes.windll.kernel32
+        k32.SetErrorMode(0x0001 | 0x8000)
+        # No Quick Edit in the window: with it, a click in the window starts a selection, and Windows holds every
+        # program writing to the window until a key is pressed, so an hours-long build looks frozen. (Text can still be
+        # selected from the window's menu: Edit > Mark.)
+        try:
+            h, mode = k32.GetStdHandle(-10), ctypes.c_uint32()
+            if k32.GetConsoleMode(h, ctypes.byref(mode)):
+                k32.SetConsoleMode(h, (mode.value & ~0x0040) | 0x0080)
+        except Exception:
+            pass
     ver = version()
     print(f'HK3DS Setup, v{ver}')
     print('Builds HK3DS from your own copy of Hollow Knight and puts it on your 3DS SD card.')

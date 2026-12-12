@@ -70,7 +70,7 @@ float anim_length(const AnimPlayer *a);
 bool anim_is(const AnimPlayer *a, const char *name);
 
 // text (pre-rendered glyph atlas)
-typedef struct { SpriteSet set; int glyph[224]; int lineh; } Font;      // glyphs for bytes 32..255 (ASCII and the Latin-1 letters Spanish uses)
+typedef struct { SpriteSet set; int glyph[224]; int lineh; } Font;      // glyphs for bytes 32..255 (ASCII and the language's letters: Latin-1, or Windows-1251 Cyrillic)
 bool font_load(Font *f, const char *path);
 float font_width(const Font *f, const char *txt);
 float font_fit(const Font *f, const char *txt, float maxw, float scale);   // scale, smaller if the text would be wider than maxw

@@ -115,6 +115,7 @@ struct UObj {
     UObj **treeArr; int treeN;
     UAs as;
     bool additive;                 // glow / light sprite: drawn with additive blending
+    bool overlay;                  // drawn with the game's Overlay blend material (laser_glow): a dimmer additive glow
     bool geoDraw;                  // a Geo coin (GeoControl): drawn from the shared Geo sheet, as the enemies' coins
     signed char shiny;             // draw_obj_: 0 not looked at yet, 1 no, 2 a Shiny pickup (or part of one): bigger on the standard build
     signed char ignHero;           // refresh_terrain: 0 not looked at yet, 1 no, 2 IgnoreHeroCollision (solid to enemies, not the Knight)

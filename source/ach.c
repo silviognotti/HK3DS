@@ -107,6 +107,6 @@ void ach_draw_popup(void) {
     int al = (int)(a * 255);
     float w = 220, x = TOP_W - w - 8, y = TOP_H - 46;
     C2D_DrawRectSolid(x, y, 0.95f, w, 38, C2D_Color32(0, 0, 0, (int)(a * 200)));
-    font_draw(&A.fontText, TR("Achievement unlocked"), x + 8, y + 3, 0.85f, C2D_Color32(180, 180, 180, al));
-    font_draw(&A.fontText, popTitle, x + 8, y + 19, 1, C2D_Color32(255, 255, 255, al));
+    font_draw(&A.fontText, TR("Achievement unlocked"), x + 8, y + 3, font_fit(&A.fontText, TR("Achievement unlocked"), w - 16, 0.85f), C2D_Color32(180, 180, 180, al));
+    font_draw(&A.fontText, popTitle, x + 8, y + 19, font_fit(&A.fontText, popTitle, w - 16, 1), C2D_Color32(255, 255, 255, al));
 }

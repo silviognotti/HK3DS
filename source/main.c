@@ -163,6 +163,7 @@ int main(int argc, char **argv) {
         u64 tUpd = svcGetSystemTick();
 
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+        { extern void assets_fonts_gc(void); assets_fonts_gc(); }     // fonts of a language switched away from: no frame uses them now
         u64 tBeg = svcGetSystemTick();
         { extern u32 game_clear_color(void); C2D_TargetClear(top, st == ST_GAME ? game_clear_color() : C2D_Color32(0, 0, 0, 255)); }
         C2D_SceneBegin(top);

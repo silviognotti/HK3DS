@@ -22,8 +22,8 @@
 set -o pipefail
 TOP=$(cd "$(dirname "$0")/.." && pwd); T=$TOP/tools; W=$TOP/work
 HD=0; ONLY=""; FROM=""; COMPILE=1; CHECKONLY=0; ROOMS=$T/data/all_rooms.txt; JOBS=1
-STEPS="check index lookups objects rooms install pack particles gamedata compile"
-HDSTEPS="hd_copy hd_rooms hd_objects hd_gamedata hd_compile"
+STEPS="check index lookups objects rooms install pack particles tables gamedata text compile"
+HDSTEPS="hd_copy hd_rooms hd_objects hd_gamedata hd_text hd_compile"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -205,6 +205,35 @@ step_particles() {
   ( cd "$T" && "$PY" particles.py --zones "$R" ) || return 1
 }
 
+tables_one() {     # the per-frame tk2d collider tables again (build.py's step_tables)
+  local r=$1
+  [ -f "$R/rooms/$r.obj" ] || return 0
+  "$PY" "$T/tk_colliders.py" "$R/rooms/$r.obj" || return 1
+  if [ -f "$RH/rooms/$r.obj" ] && [ ! "$R/rooms/$r.obj" -ef "$RH/rooms/$r.obj" ]; then cp "$R/rooms/$r.obj" "$RH/rooms/$r.obj"; fi
+}
+
+step_tables() { run_rooms tables tables_one; }
+
+text_all() {       # every language's sheets (text_sheets.py) into $1
+  local l; for l in EN ES FR DE IT PT RU; do "$PY" text_sheets.py "$HKDATA/ex/Resources/languages" "$1" $l || return 1; done
+}
+zwrap_ru() {       # the Russian font sheets in $1, where the export had the game's Russian fonts
+  local f; for f in font_text_ru font_menu_ru font_big_ru; do [ ! -f "$1/$f.spr" ] || "$PY" zwrap.py "$1/$f.spr" || return 1; done
+}
+
+step_text() {      # every language's text and the fonts again (build.py's step_text)
+  local G=$R/gfx X=$R/text f
+  ( cd "$T" && text_all "$X" && "$PY" port_text.py "$X" && "$PY" build_ui.py "$G" fonts \
+    && for f in font_text font_menu font_big; do "$PY" zwrap.py "$G/$f.spr" || exit 1; done && zwrap_ru "$G" ) || return 1
+  if [ -d "$RH/text" ]; then (cd "$X" && find . -type f) | while read -r f; do
+    mkdir -p "$(dirname "$RH/text/$f")"; [ "$X/$f" -ef "$RH/text/$f" ] || cp "$X/$f" "$RH/text/$f"; done; fi
+}
+
+step_hd_text() {   # the HD fonts again
+  ( cd "$T" && "$PY" build_ui_hd.py "$R" "$RH" fonts \
+    && for f in font_text font_menu font_big; do "$PY" zwrap.py "$RH/gfx/$f.spr" || exit 1; done && zwrap_ru "$RH/gfx" ) || return 1
+}
+
 step_gamedata() {
   local G=$R/gfx X=$R/text; mkdir -p "$G" "$X" "$R/music"
   cd "$T" || return 1
@@ -213,7 +242,7 @@ step_gamedata() {
   && "$PY" build_icons.py "$G" && "$PY" build_areas.py "$G" && "$PY" build_stagmenu.py "$G" \
   && "$PY" build_map.py "$R" && "$PY" build_journal.py "$R" \
   && "$PY" build_vignette.py "$R" && "$PY" build_herolight.py "$R" "$ROOMS" \
-  && "$PY" text_sheets.py "$HKDATA/ex/Resources/languages" "$X" EN && "$PY" text_sheets.py "$HKDATA/ex/Resources/languages" "$X" ES \
+  && text_all "$X" \
   && "$PY" port_text.py "$X" \
   && "$PY" darkness.py "$R" "$ROOMS" && "$PY" nonslider.py "$R" "$ROOMS" \
   && "$PY" pantheons.py "$R" && "$PY" gg_doors.py "$R" \
@@ -222,6 +251,7 @@ step_gamedata() {
   && "$PY" build_music.py "$R/music" && "$PY" code_sfx.py "$R" "$TOP/source" \
   && "$PY" zwrap.py "$G"/knight.spr "$G"/enemies.spr "$G"/hud.spr "$G"/ui.spr "$G"/dialog.spr "$G"/font_text.spr \
                     "$G"/font_menu.spr "$G"/font_big.spr "$G"/stagmenu.spr \
+  && zwrap_ru "$G" \
   || return 1
 }
 
@@ -253,7 +283,8 @@ step_hd_gamedata() {
     && for f in knight enemies; do rm -f "$RH/gfx/$f.spr"; cp "$d/$f.spr" "$RH/gfx/$f.spr"; done \
     && "$PY" build_ui_hd.py "$R" "$RH" \
     && "$PY" zwrap.py "$RH"/gfx/hud.spr "$RH"/gfx/ui.spr "$RH"/gfx/dialog.spr "$RH"/gfx/font_text.spr "$RH"/gfx/font_menu.spr \
-                      "$RH"/gfx/font_big.spr ) || return 1
+                      "$RH"/gfx/font_big.spr \
+    && zwrap_ru "$RH/gfx" ) || return 1
 }
 step_hd_compile() {
   [ $COMPILE = 1 ] || { say "  (--no-compile: skipped)"; return 0; }

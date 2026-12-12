@@ -874,7 +874,12 @@ static UObj *instantiate(int ti, bool isScene, float x, float y, float rz, UObj 
         }
         strncpy(o->name, jstr(jget(jo, "n"), ""), 39);
         { char low[40]; int k = 0; for (; o->name[k] && k < 39; k++) low[k] = (char)tolower((unsigned char)o->name[k]); low[k] = 0;
-          o->additive = (strstr(low, "glow") || (strstr(low, "light") && !strstr(low, "lightning") && !strstr(low, "lighthouse"))) && !strstr(low, "lever"); }
+          o->additive = (strstr(low, "glow") || (strstr(low, "light") && !strstr(low, "lightning") && !strstr(low, "lighthouse"))) && !strstr(low, "lever");
+          // The laser beams' "Beam Glow" (crystal crawlers, laser turrets, the Crystal Guardian) is on the game's
+          // UIBlendOverlay material: Overlay brightens what is under it (dark rock stays dark) instead of adding light.
+          // Drawn as a full-strength additive glow it washed a tall white band over the room (issue #19); a dimmer
+          // additive glow comes close to Overlay. (Every object of that name, and only they, use that material.)
+          o->overlay = !strcmp(o->name, "Beam Glow"); }
         o->lx = jnum(jget(jo, "x"), 0); o->ly = jnum(jget(jo, "y"), 0); o->lz = jnum(jget(jo, "z"), 0);
         o->sx = jnum(jget(jo, "sx"), 1); o->sy = jnum(jget(jo, "sy"), 1); o->rz = jnum(jget(jo, "rz"), 0);
         o->activeSelf = jbool(jget(jo, "act"), true); o->layer = jint(jget(jo, "layer"), 0);
@@ -1812,6 +1817,7 @@ static void draw_obj_(UObj *o, float x, float y, float k) {      // k: screen sc
         const SpriteSet *ss = o->sr.set == 1 ? game_icons() : SETOF(o);
         if (!ss) return;
         float a = o->sr.a * o->tintA;
+        if (o->overlay) a *= 0.35f;
         float r = o->sr.r * o->tintR, g = o->sr.g * o->tintG, b = o->sr.b * o->tintB;
         if (o->sr.lit && !o->hud) { r *= uo_ambient[0]; g *= uo_ambient[1]; b *= uo_ambient[2]; }
         if (a > 0.01f) spr_draw_col(ss, o->sr.frame, x, y, o->sr.fx ? -scx : scx, o->sr.fy ? -scy : scy, o->wrz, r, g, b, a, o->flash > 0 ? 0.75f : 0);

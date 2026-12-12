@@ -230,6 +230,33 @@ check "Soul Catcher's pickup message names it" 'grep -q "^\[text [0-9]*\] Text: 
 # Spanish: the same pickup in the game's Spanish text (romfs/text/es), and the menus from its MainMenu sheet
 run charmname_es "Crossroads_ShamanTemple 37.81 21.12" "120:;1:UP;10:;1:UP;200:;1:A;120:;1:A;120:" HK_GOD=1 HK_TEXTTRACE=1 HK_PD="hasCharm" HK_LANG=1
 check "in Spanish the pickup message reads Atrapaalmas" 'grep -q "^\[text [0-9]*\] Text: Atrapaalmas" $W/charmname_es/log'
+# climbers (Crystal Peak's laser crawlers, the Crossroads' tiktiks) go round their platforms' corners: none ends up
+# stuck walking into a platform's side (issue #18), and a laser's hitbox is only on while it fires (tk2d's colliderless
+# "Beam Antic" and "Beam End" frames switch it off: tools/tk_colliders.py)
+run climbers "Mines_05 -1 -1" "2400:" HK_GOD=1 HK_CLIMBTRACE=1
+check "every laser crawler keeps moving round its platform" 'python3 - "$W/climbers/log" <<"PY"
+import re, sys, collections
+t = collections.defaultdict(list)
+for l in open(sys.argv[1], errors="replace"):
+    m = re.match(r"\[climb (\d+)\] (.*?) x=(\S+) y=(\S+) dir=(\d) ph=(\d) beam=(-?\d)", l)
+    if m: t[m.group(2)].append((float(m.group(3)), float(m.group(4)), int(m.group(5))))
+stuck = [n for n, v in t.items() if len(v) > 40 and len({(round(x, 2), round(y, 2)) for x, y, d in v[-40:]}) == 1]
+turns = [n for n, v in t.items() if len({d for x, y, d in v}) < 4]
+sys.exit(1 if len(t) < 8 or stuck or turns else 0)
+PY'
+check "a laser crawler's beam hitbox goes off again after a shot" 'python3 - "$W/climbers/log" <<"PY"
+import re, sys, collections
+t = collections.defaultdict(list)
+for l in open(sys.argv[1], errors="replace"):
+    m = re.match(r"\[climb (\d+)\] (.*?) x=.* beam=(-?\d)", l)
+    if m: t[m.group(2)].append(m.group(3))
+sys.exit(0 if any("10" in "".join(v) for v in t.values()) else 1)
+PY'
+# French and Russian (Latin-1, and Windows-1251 with the Cyrillic fonts, tools/text_sheets.py): the same pickup
+run charmname_fr "Crossroads_ShamanTemple 37.81 21.12" "120:;1:UP;10:;1:UP;200:;1:A;120:;1:A;120:" HK_GOD=1 HK_TEXTTRACE=1 HK_PD="hasCharm" HK_LANG=2
+check "in French the pickup message reads Capturame (Latin-1)" 'grep -aq "^\[text [0-9]*\] Text: Captur$(printf "\xe2")me" $W/charmname_fr/log'
+run charmname_ru "Crossroads_ShamanTemple 37.81 21.12" "120:;1:UP;10:;1:UP;200:;1:A;120:;1:A;120:" HK_GOD=1 HK_TEXTTRACE=1 HK_PD="hasCharm" HK_LANG=6
+check "in Russian the pickup message reads Lovets dush (Windows-1251)" 'grep -aq "^\[text [0-9]*\] Text: $(printf "\xcb\xee\xe2\xe5\xf6") " $W/charmname_ru/log'
 
 # a Husk Guard the save records as killed stays gone when the room switches its group on (it came back already dead:
 # walking around, the nail bouncing off it)

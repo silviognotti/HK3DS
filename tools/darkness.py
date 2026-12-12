@@ -8,7 +8,7 @@ out = []
 for r in open(sys.argv[2]).read().split():
     p = BR.scene_path(r)
     if not p: continue
-    m = re.search(r'^  darknessLevel: (-?\d+)', open(p, errors='ignore').read(), re.M)
-    if m and int(m.group(1)) != 0: out.append(f'{r} {m.group(1)}')
+    with open(p, 'rb') as f: m = re.search(rb'^  darknessLevel: (-?\d+)', f.read(), re.M)
+    if m and int(m.group(1)) != 0: out.append(f'{r} {int(m.group(1))}')
 open(f'{sys.argv[1]}/text/darkness.txt', 'w').write('\n'.join(out) + '\n')
 print(len(out), 'dark scenes')

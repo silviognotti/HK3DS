@@ -10,8 +10,26 @@ import build_room as BR
 import hkcommon as H
 X = BR.X
 
+import re
+HEAD = re.compile(r'^--- !u!(\d+) &(-?\d+).*$', re.M)
+
+def load_light(path, loader, cids, fsm=None):
+    """the scene's objects of the given class ids (and, with fsm, the FSMs of that name), parsed with loader: the rest
+    (other FSMs, most of the scene's text) isn't. Parsing all of every scene took over half an hour on some PCs."""
+    src = open(path, encoding='utf-8').read()
+    parts = HEAD.split(src)
+    objs = {}
+    for i in range(1, len(parts), 3):
+        cid, body = int(parts[i]), parts[i + 2]
+        if cid not in cids and not (fsm and cid == 114 and fsm in body): continue
+        try: d = X.yaml.load(body, Loader=loader)
+        except Exception: continue
+        if d:
+            (t, v), = d.items(); objs[int(parts[i + 1])] = (t, v)
+    return objs
+
 def scan(path, room):
-    objs = F.load_objs(path); P = F.Paths(objs)
+    objs = load_light(path, F._L, (1, 4, 224), 'Area Title Controller'); P = F.Paths(objs)
     out = []
     for k, (t, v) in objs.items():
         if t != 'MonoBehaviour' or not isinstance(v.get('fsm'), dict) or v['fsm'].get('name') != 'Area Title Controller': continue
@@ -26,7 +44,7 @@ def scan(path, room):
                         rev=bool(g('Only On Revisit', False)), up=float(g('Unvisited Pause', 2)), vp=float(g('Visited Pause', 2)),
                         trig=bool(g('Wait for Trigger', False))))
     if out and any(o['trig'] for o in out):
-        sc = X.Scene(X.load_scene(path))
+        sc = X.Scene(load_light(path, X.Loader, (1, 4, 224, 58, 60, 61, 68)))
         cols = X.colliders(sc)
         for o in out:
             c = next((c for c in cols if c['path'] == o['path'] and c['trigger']), None)

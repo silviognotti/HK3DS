@@ -155,6 +155,40 @@ os.makedirs(fake); open(os.path.join(fake, 'globalgamemanagers'), 'wb').close()
 check('data_folder from the install folder', S.data_folder(os.path.dirname(fake)) == fake)
 check('data_folder from a dragged, quoted path', S.data_folder('"' + os.path.dirname(fake) + '"') == fake)
 
+# 4b. download(): a file cut short, or a web page in place of a .zip, is caught and tried again, not used (issue #20)
+try:
+    import threading, http.server, zipfile, io
+    zb = io.BytesIO()
+    with zipfile.ZipFile(zb, 'w') as z: z.writestr('ffmpeg/bin/ffmpeg.exe', os.urandom(200000))
+    ZIP, hits = zb.getvalue(), {}
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+        def do_GET(self):
+            hits[self.path] = hits.get(self.path, 0) + 1
+            body = {'/good.zip': ZIP, '/page.zip': b'<!DOCTYPE html><html>blocked</html>'}.get(self.path)
+            if self.path == '/flaky.zip':
+                if hits[self.path] == 1:       # the first time: the connection drops partway
+                    self.send_response(200); self.send_header('Content-Length', str(len(ZIP))); self.end_headers()
+                    self.wfile.write(ZIP[:3000]); self.wfile.flush(); self.connection.shutdown(2); return
+                body = ZIP
+            if body is None: self.send_response(404); self.end_headers(); return
+            self.send_response(200); self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
+    srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H); srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f'http://127.0.0.1:{srv.server_address[1]}'
+    S.time.sleep = lambda s: None
+    def get(name):
+        dest = os.path.join(tmp, 'dl_' + name)
+        try: S.download(f'{base}/{name}', dest, name); return S.archive_ok(dest)
+        except RuntimeError as e: return str(e)
+    check('download: a whole file', get('good.zip') is True)
+    check('download: a dropped connection is tried again', get('flaky.zip') is True and hits.get('/flaky.zip') == 2)
+    r = get('page.zip')
+    check('download: a web page in place of the file is refused', isinstance(r, str) and 'web page' in r, repr(r))
+    srv.shutdown()
+except Exception as e:
+    check('download', False, repr(e))
+
 # 5. (Windows, or HK3DS_SMOKE_DOWNLOADS=1) the downloads: ffmpeg with the Vorbis encoder build_music.py uses, and
 #    AssetRipper started the way export_game() starts it, answering its web commands
 if os.name == 'nt' or os.environ.get('HK3DS_SMOKE_DOWNLOADS'):

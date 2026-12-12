@@ -551,7 +551,8 @@ static void gg_challenge_draw(void) {
         font_draw_centered(&A.fontText, line, TOP_W / 2, y, 0.9f, C2D_Color32(200, 200, 210, 255));
         w += n; while (*w == ' ') w++; y += 15; lines++;
     }
-    font_draw_centered(&A.fontText, GGC.tier ? TR("A  Begin the pantheon      B  Leave") : TR("A  Attuned challenge      B  Leave"), TOP_W / 2, 178, 0.9f, C2D_Color32(230, 220, 160, 255));
+    { const char *h = GGC.tier ? TR("A  Begin the pantheon      B  Leave") : TR("A  Attuned challenge      B  Leave");
+      font_draw_centered(&A.fontText, h, TOP_W / 2, 178, font_fit(&A.fontText, h, TOP_W - 16, 0.9f), C2D_Color32(230, 220, 160, 255)); }
 }
 
 void dlg_update(float dt) {

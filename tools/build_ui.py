@@ -49,16 +49,35 @@ def build_ui(out):
     s.add_named('hero_light', Image.fromarray(img, 'RGBA'), -R, -R, dens=1)      # (a soft gradient: standard in HD too)
     s.write(out)
 
-def build_font(out, ttf, size, glow=False, tracking=0):
+# the fonts: (file, the game's font file, size, glow, tracking), Latin-1 ones for English, Spanish, French, German,
+# Italian and Portuguese, Windows-1251 ones (the game's own Russian fonts) for Russian
+FONTS = [('font_menu.spr', 'TrajanPro-Regular.otf', 14, True, 0), ('font_big.spr', 'TrajanPro-Regular.otf', 26, True, 1),
+         ('font_text.spr', 'Perpetua.ttf', 14, False, 0)]
+FONTS_RU = [('font_menu_ru.spr', 'TrajanPro-Bold_ru.otf', 14, True, 0), ('font_big_ru.spr', 'TrajanPro-Bold_ru.otf', 26, True, 1),
+            ('font_text_ru.spr', ('Perpetua_ru_edited.ttf', 'Perpetua_ru.ttf'), 14, False, 0)]
+
+def font_file(name):
+    """the game's font file (the first of a tuple of names that's there), or None"""
+    for n in (name if isinstance(name, tuple) else (name,)):
+        if os.path.isfile(f'{FONTDIR}/{n}'): return f'{FONTDIR}/{n}'
+    return None
+
+def build_fonts(gfx):
+    """every font sheet into gfx/; the Russian ones only where the export has the game's Russian fonts"""
+    for name, ttf, size, glow, tr in FONTS + FONTS_RU:
+        f = font_file(ttf)
+        if not f: print('no', ttf, 'in the export:', name, 'not made'); continue
+        build_font(f'{gfx}/{name}', f, size, glow=glow, tracking=tr, cyr=name in [x[0] for x in FONTS_RU])
+
+def build_font(out, ttf, size, glow=False, tracking=0, cyr=False):
     from build_sprites import XD
     font = ImageFont.truetype(ttf, size)
     fontx = ImageFont.truetype(ttf, size * XD) if XD > 1 else font
     asc, desc = font.getmetrics()
     h = asc + desc
     s = SpriteSet(1.0)
-    from text_sheets import LATIN1             # the accented letters and marks the Spanish text uses
-    for c in list(range(32, 127)) + [ord(ch) for ch in LATIN1]:
-        ch = chr(c)
+    from text_sheets import font_chars         # ASCII and the language family's letters, by their byte in the text
+    for c, ch in font_chars(cyr):
         adv = max(1, int(round(font.getlength(ch))) + tracking)
         pad = 2 if glow else 0
         im = Image.new('RGBA', ((adv + pad * 2) * XD, h + pad * 2), (255, 255, 255, 0))
@@ -85,7 +104,6 @@ def build_dialog(out):
 if __name__ == '__main__':
     gfx = sys.argv[1]
     if sys.argv[2:] == ['dialog']: build_dialog(f'{gfx}/dialog.spr'); sys.exit()
+    if sys.argv[2:] == ['fonts']: build_fonts(gfx); sys.exit()        # (tools/build.py's text step)
     build_ui(f'{gfx}/ui.spr')
-    build_font(f'{gfx}/font_menu.spr', f'{FONTDIR}/TrajanPro-Regular.otf', 14, glow=True)
-    build_font(f'{gfx}/font_big.spr', f'{FONTDIR}/TrajanPro-Regular.otf', 26, glow=True, tracking=1)
-    build_font(f'{gfx}/font_text.spr', f'{FONTDIR}/Perpetua.ttf', 14)
+    build_fonts(gfx)

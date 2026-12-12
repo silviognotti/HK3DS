@@ -896,14 +896,33 @@ void comp_update(UObj *o, UComp *c, float dt) {
             } else { w->phase = 0; uo_anim_play(o, "Walk", false); if (o->rb.has) { o->rb.vx = w->vx; o->rb.vy = w->vy; } }
             break; }
         case C_CLIMBER: { CL *l = c->st;
+#ifdef __HOST__
+            {   // HK_CLIMBTRACE: every climber's position, direction and turn phase, and its beam's collider, every 15 frames
+                static int tr = -1; if (tr < 0) tr = getenv("HK_CLIMBTRACE") != NULL;
+                extern long host_frame(void);
+                if (tr && host_frame() % 15 == 0) { UObj *bm = uo_find_child(o, "Beam");
+                    fprintf(stderr, "[climb %ld] %s x=%.3f y=%.3f dir=%d ph=%d beam=%d\n", host_frame(), o->name, uo_wx(o), uo_wy(o),
+                            l->dir, l->phase, bm && bm->ncol ? (int)bm->col[0].en : -1); }
+            }
+#endif
             if (l->stun) { if (!o->an.playing) { l->stun = 0; uo_anim_play(o, "Walk", false); cl_vel(o, c, l->dir); } break; }
             if (l->phase == 1) {   // turning
+                // The position is held (or tweened) every frame of the turn: mid-turn, the physics sees the tilted box
+                // as its bounding box, which reaches into the platform at a corner and pushed the climber off it, up
+                // or sideways, until it hung beside the platform, walking into its side for ever (issue #18). In HK
+                // the box turns about the feet and never touches the corner.
                 l->t += dt; float st = ff(c, "spinTime", 0.25f), t = l->t / st;
                 if (t >= 1) {
-                    o->rz = l->r1; if (l->tween) uo_set_world_pos(o, l->sx1, l->sy1);
+                    o->rz = fmodf(l->r1, 360); if (o->rz < 0) o->rz += 360;     // (Unity's eulerAngles: 0..360)
+                    if (l->tween) uo_set_world_pos(o, l->sx1, l->sy1); else uo_set_world_pos(o, l->sx0, l->sy0);
                     int n = l->dir + (l->b_cw ? 1 : -1); if (n < 0) n = 3; if (n > 3) n = 0; l->dir = n;
                     cl_vel(o, c, l->dir); l->px = uo_wx(o); l->py = uo_wy(o); l->tpx = l->px; l->tpy = l->py; l->phase = 0;
-                } else { o->rz = l->r0 + (l->r1 - l->r0) * t; if (l->tween) uo_set_world_pos(o, l->sx0 + (l->sx1 - l->sx0) * t, l->sy0 + (l->sy1 - l->sy0) * t); }
+                } else {
+                    o->rz = l->r0 + (l->r1 - l->r0) * t;
+                    if (l->tween) uo_set_world_pos(o, l->sx0 + (l->sx1 - l->sx0) * t, l->sy0 + (l->sy1 - l->sy0) * t);
+                    else uo_set_world_pos(o, l->sx0, l->sy0);
+                    if (o->rb.has) o->rb.vx = o->rb.vy = 0;
+                }
                 break;
             }
             float x = uo_wx(o), y = uo_wy(o); bool fl = false;

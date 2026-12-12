@@ -35,6 +35,36 @@ Everything in those rooms runs the game's own scripts (PlayMaker state machines 
 - **Music**: each room's music and ambience follow the game's music cues and music regions.
 - Glow and light sprites are drawn with additive blending, like in the game.
 
+## v1.2.0: five more languages, and fixes
+- **French, German, Italian, Brazilian Portuguese and Russian**, besides English and Spanish: Options, on the title
+  screen and in the pause menu (Left and Right go through them). All the game's text comes from its own translations;
+  the port's own lines (control hints, its menu lines and messages) are translated too, with the game's words for
+  its controls. Russian uses the game's own Russian fonts (Trajan Bold and Perpetua with Cyrillic), switched in when
+  you pick it. Chinese, Japanese and Korean would need fonts with thousands of characters, too big for the 3DS's
+  memory next to the game. Lines that don't fit their screen in a longer language are drawn a little smaller.
+- **Crawling enemies no longer get stuck on corners** (issue #18): tiktiks and Crystal Peak's laser crawlers turning
+  round a platform's corner were pushed off it partway through the turn (the physics saw the tilted body as its
+  bounding box, which reached into the platform), and ended up hanging beside it, walking into its side for ever.
+  The body now turns in place about its feet, as in the game.
+- **A laser crawler's beam only hurts while it fires** (issue #18). The beam's hitbox stayed on after the first shot,
+  so the spot kept hurting. In the game the beam's wind-up and fade frames have no collider, which switches the
+  hitbox off; animations whose frames all have none were left out of the collider tables (`tools/tk_colliders.py`).
+  The same goes for the other hitboxes with such animations (Goams going down, an enemy shot's impact...).
+- **The lasers' glow no longer washes a tall white band over the room** (issue #19): it's drawn with the game's
+  Overlay blending, which brightens what's under it rather than adding light. It was drawn as a full-strength glow;
+  now it's a dimmer one, close to Overlay.
+- **HK3DS Setup: a damaged download is tried again** (issue #20, "File is not a zip file"). A download that stopped
+  early was kept as if it were whole (Python doesn't notice a connection that closes early); now its size is checked
+  against the server's and a .zip / .tar.xz is opened and checked, and a bad one is downloaded again (three tries,
+  then ffmpeg's second source). If what comes back is a web page, the message says a firewall, an antivirus or a
+  proxy may be blocking github.com.
+- **The build's "room tables" part is much faster**: it parsed every scene in full to find the walls the Knight can't
+  cling to and the area title triggers (over 25 minutes here, hours on slower PCs, where it looked frozen). It now
+  parses only the parts it needs: under 3 minutes here, the same results.
+- **The build says it's still working** every 10 minutes that nothing new is printed, and HK3DS Setup turns off the
+  window's Quick Edit mode (with it, a click in the window pauses the build until a key is pressed).
+- Updating a v1.1.x build: HK3DS Setup redoes only the new text, fonts and collider tables (a few minutes).
+
 ## v1.1.8: a faster build that doesn't stop for hiccups
 - **Faster, above all on Windows**: the build used to start a new Python for every tool and every room, thousands of
   times, each one loading numpy, Pillow and PyYAML again (and, on Windows, checked by the antivirus). Now a few

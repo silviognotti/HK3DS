@@ -80,7 +80,8 @@ void msgs_draw(void) {
     if (journalT > 0) {
         float a = journalT > 2.5f ? (3 - journalT) * 2 : journalT < 0.5f ? journalT * 2 : 1;
         const char *t = lang_get(journalFull ? "JOURNAL_ENTRY_COMPLETE" : "JOURNAL_UPDATED", "Journal");
-        font_draw(&A.fontText, t ? t : (journalFull ? TR("Journal entry complete") : TR("Hunter's Journal updated")), TOP_W - 180, TOP_H - 26, 0.9f, C2D_Color32f(1, 1, 1, a));
+        { const char *m = t ? t : (journalFull ? TR("Journal entry complete") : TR("Hunter's Journal updated"));
+          font_draw(&A.fontText, m, TOP_W - 180, TOP_H - 26, font_fit(&A.fontText, m, 174, 0.9f), C2D_Color32f(1, 1, 1, a)); }
     }
     if (G.state == M_NONE || G.state == M_WAIT_ITEM) return;
     float ta = G.topA < 0 ? 0 : G.topA, ba = G.botA < 0 ? 0 : G.botA;

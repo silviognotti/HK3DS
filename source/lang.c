@@ -11,8 +11,8 @@
 #include <string.h>
 #include <sys/stat.h>
 
-int g_lang;                          // LANG_EN / LANG_ES
-static const char *LDIR[LANG_COUNT] = { "", "es/" };
+int g_lang;                          // LANG_EN, LANG_ES...
+static const char *LDIR[LANG_COUNT] = { "", "es/", "fr/", "de/", "it/", "pt/", "ru/" };
 
 typedef struct { char name[24]; int lang; char *buf; char **key, **val; int n; } Sheet;
 #define MAX_SHEETS 12
@@ -103,14 +103,22 @@ const char *lang_port(const char *en) {
     return en;
 }
 
+bool lang_cyrillic(int lang) { return lang == LANG_RU; }
+
 void lang_set(int lang) {
     if (lang < 0 || lang >= LANG_COUNT || lang == g_lang) return;
     for (int i = 0; i < nsheets; i++) { retire(sheets[i].buf); retire(sheets[i].key); retire(sheets[i].val); }
     nsheets = 0; nextEvict = 0;
+    bool fonts = lang_cyrillic(lang) != lang_cyrillic(g_lang);
     g_lang = lang;
+    if (fonts) { extern void assets_fonts(void); assets_fonts(); }    // the Cyrillic fonts for Russian, the Latin ones else
 }
 
-const char *lang_name(int lang) { return lang == LANG_ES ? "Espa\xf1ol" : "English"; }
+const char *lang_name(int lang) {
+    static const char *N[LANG_COUNT] = { "English", "Espa\xf1ol", "Fran\xe7" "ais", "Deutsch", "Italiano", "Portugu\xea" "s",
+                                         "\xd0\xf3\xf1\xf1\xea\xe8\xe9" };       // (Russian: "Russkiy" in Windows-1251)
+    return lang >= 0 && lang < LANG_COUNT ? N[lang] : N[0];
+}
 
 // settings.txt on the SD card: the language, the volumes and the button hints
 #include "audio.h"

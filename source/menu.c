@@ -82,7 +82,7 @@ int menu_update(float dt, u32 down) {
         case M_OPTIONS:
             if (down & (KEY_DUP | KEY_DDOWN)) move_sel(down & KEY_DUP ? -1 : 1, 4);
             if (down & (KEY_DLEFT | KEY_DRIGHT | ((sel >= 2) ? KEY_A : 0))) {
-                if (sel == 2) { lang_set((g_lang + 1) % LANG_COUNT); ach_reload(); }     // Language
+                if (sel == 2) { lang_set((g_lang + ((down & KEY_DLEFT) ? LANG_COUNT - 1 : 1)) % LANG_COUNT); ach_reload(); }     // Language (Left: back)
                 else if (sel == 3) g_hints = !g_hints;                                    // Button Hints
                 else {
                     float d = (down & KEY_DLEFT) ? -0.1f : 0.1f;
@@ -241,6 +241,7 @@ void menu_draw_bottom(void) {
     }
     int tc = spr_named(&A.ui, "team_cherry");
     if (tc >= 0) spr_draw(&A.ui, tc, BOT_W / 2 - A.ui.frames[tc].w / 2, 70, 1, 1, 0.8f);
-    font_draw_centered(&A.fontText, TR("Fan demake for personal use"), BOT_W / 2, 170, 1, C2D_Color32(140, 140, 150, 255));
-    if (g_hints) font_draw_centered(&A.fontText, TR(page == M_SLOTS ? "A: play    X: clear save    B: back" : "D-Pad: select    A: confirm    B: back"), BOT_W / 2, 210, 0.9f, C2D_Color32(110, 110, 120, 255));
+    font_draw_centered(&A.fontText, TR("Fan demake for personal use"), BOT_W / 2, 170, font_fit(&A.fontText, TR("Fan demake for personal use"), BOT_W - 12, 1), C2D_Color32(140, 140, 150, 255));
+    if (g_hints) { const char *h = TR(page == M_SLOTS ? "A: play    X: clear save    B: back" : "D-Pad: select    A: confirm    B: back");
+        font_draw_centered(&A.fontText, h, BOT_W / 2, 210, font_fit(&A.fontText, h, BOT_W - 12, 0.9f), C2D_Color32(110, 110, 120, 255)); }
 }

@@ -32,7 +32,7 @@ Both install side by side and share the same save files (`SD:/3ds/hk3ds/`).
 - **The Hunter's Journal**, the inventory, the map on the bottom screen (it fills in at benches with the Quill).
 - **Endings** with their titles and the credits.
 - **Music and sound**: each room's music cues and ambience, the game's sound effects.
-- **English and Spanish**, and Options for Button Hints, sound and more.
+- **English, Spanish, French, German, Italian, Brazilian Portuguese and Russian**, and Options for Button Hints, sound and more.
 
 Controls: **B** jump · **Y** nail (Up/Down to aim, hold for nail arts) · **A** focus (hold) / cast (tap) · **R** dash ·
 **X** dream nail · **ZR** quick cast · **ZL** super dash · **L** quick map · **SELECT** inventory · **START** pause ·
@@ -139,7 +139,9 @@ What the steps do:
 | `install` | the rooms in `romfs/rooms/`: compressed, with camera locks, secret masks and linked exits |
 | `pack` | the objects' data, sprites and sounds (`pack_objs.py`), their particle systems (`obj_particles.py`) and per-frame hitboxes (`tk_colliders.py`) |
 | `particles` | the rooms' own particle effects (`particles.py`) |
-| `gamedata` | the Knight's and enemies' sprites, the HUD, fonts, menus, map, Journal, music, text in English and Spanish |
+| `tables` | the per-frame hitboxes again (`tk_colliders.py`): quick, it brings an older build's up to date |
+| `gamedata` | the Knight's and enemies' sprites, the HUD, fonts, menus, map, Journal, music, text in every language |
+| `text` | the text in every language and the fonts again (`text_sheets.py`, `port_text.py`, `build_ui.py fonts`): quick, for updates |
 | `compile` | `hk3ds_std.romfs` (the game data file, `make data`), `hk3ds.3dsx` and `hk3ds.cia` (`make`, `make cia`) |
 | `hd_*` (`--hd`) | `romfs_hd/`: the same data with twice the detail, then `hk3ds_hd.romfs` and `hk3ds_hd.cia` |
 

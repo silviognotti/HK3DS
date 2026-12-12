@@ -30,8 +30,8 @@ Options:
 import os, sys, re, json, shutil, subprocess, hashlib, threading, time
 from concurrent.futures import ThreadPoolExecutor
 
-STEPS = 'check index lookups objects rooms install pack particles gamedata compile'.split()
-HDSTEPS = 'hd_copy hd_rooms hd_objects hd_gamedata hd_compile'.split()
+STEPS = 'check index lookups objects rooms install pack particles tables gamedata text compile'.split()
+HDSTEPS = 'hd_copy hd_rooms hd_objects hd_gamedata hd_text hd_compile'.split()
 
 T = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 TOP = os.path.dirname(T)
@@ -42,8 +42,24 @@ OUT = R = RH = W = HKDATA = None
 TERM = sys.stdout
 
 
+_QUIET = {'t': time.time(), 'n': 0}       # when the last line went out, and how many "still working" lines since
+
+
 def say(*a, end='\n'):
     print(*a, end=end, file=TERM, flush=True)
+    _QUIET['t'] = time.time(); _QUIET['n'] = 0
+
+
+def heartbeat():
+    """every 10 minutes without a line on screen, one saying the build is still going: some parts of a step show no
+    progress of their own, and on a slow PC one can take an hour (a frozen-looking window got closed and restarted)"""
+    while True:
+        time.sleep(30)
+        q = _QUIET
+        if time.time() - q['t'] >= 600 * (q['n'] + 1):
+            q['n'] += 1
+            print(f'    (still working: {int((time.time() - q["t"]) // 60)} minutes on this part so far)', file=TERM,
+                  flush=True)
 
 
 def usage_exit(msg):
@@ -452,6 +468,21 @@ def step_particles(log):
         stage('the area particles') and py(log, 'particles.py', '--zones', R)
 
 
+def tables_one(r, log):
+    """the room's per-frame tk2d collider tables again (tools/tk_colliders.py: pack_one makes them too; this step
+    brings an older build's up to date without packing the objects again). The HD build shares the .obj: where it's a
+    copy (drives without hard links), the copy is refreshed."""
+    o = f'{R}/rooms/{r}.obj'
+    if not os.path.isfile(o): return True
+    if not py(log, 'tk_colliders.py', o): return False
+    h = f'{RH}/rooms/{r}.obj'
+    if os.path.isfile(h) and not os.path.samefile(o, h): cp(o, h)
+    return True
+
+
+def step_tables(log): return run_rooms('tables', log, tables_one)
+
+
 def step_gamedata(log):
     G, X = f'{R}/gfx', f'{R}/text'
     for d in (G, X, f'{R}/music'): os.makedirs(d, exist_ok=True)
@@ -462,7 +493,7 @@ def step_gamedata(log):
           and py(log, 'build_icons.py', G) and py(log, 'build_areas.py', G) and py(log, 'build_stagmenu.py', G)
           and py(log, 'build_map.py', R) and py(log, 'build_journal.py', R)
           and py(log, 'build_vignette.py', R) and py(log, 'build_herolight.py', R, OPT['rooms'])
-          and stage('text') and py(log, 'text_sheets.py', langs, X, 'EN') and py(log, 'text_sheets.py', langs, X, 'ES')
+          and stage('text') and all(py(log, 'text_sheets.py', langs, X, l) for l in ('EN', 'ES', 'FR', 'DE', 'IT', 'PT', 'RU'))
           and py(log, 'port_text.py', X)
           and stage('room tables') and py(log, 'darkness.py', R, OPT['rooms']) and py(log, 'nonslider.py', R, OPT['rooms'])
           and py(log, 'pantheons.py', R) and py(log, 'gg_doors.py', R)
@@ -474,7 +505,36 @@ def step_gamedata(log):
     return (stage('music (the longest part of this step)') and py(log, 'build_music.py', f'{R}/music')
             and stage('sound effects') and py(log, 'code_sfx.py', R, f'{TOP}/source')
             and py(log, 'zwrap.py', *[f'{G}/{n}.spr' for n in ('knight', 'enemies', 'hud', 'ui', 'dialog', 'font_text',
-                                                               'font_menu', 'font_big', 'stagmenu')]))
+                                                               'font_menu', 'font_big', 'stagmenu', 'font_text_ru',
+                                                               'font_menu_ru', 'font_big_ru')
+                                      if os.path.isfile(f'{G}/{n}.spr')]))
+
+
+FONT_SHEETS = ('font_text', 'font_menu', 'font_big', 'font_text_ru', 'font_menu_ru', 'font_big_ru')
+
+
+def step_text(log):
+    """every language's text and the fonts (gamedata makes them too: this step brings an older build's up to date
+    without the rest of gamedata). An HD build's text folder gets the new files; where its files are copies (drives
+    without hard links) the changed ones are copied again."""
+    X, G = f'{R}/text', f'{R}/gfx'
+    langs = f'{HKDATA}/ex/Resources/languages'
+    ok = (stage('text in every language') and all(py(log, 'text_sheets.py', langs, X, l) for l in ('EN', 'ES', 'FR', 'DE', 'IT', 'PT', 'RU'))
+          and py(log, 'port_text.py', X) and stage('fonts') and py(log, 'build_ui.py', G, 'fonts')
+          and py(log, 'zwrap.py', *[f'{G}/{n}.spr' for n in FONT_SHEETS if os.path.isfile(f'{G}/{n}.spr')]))
+    if ok and os.path.isdir(f'{RH}/text'):
+        for top, _, files in os.walk(X):
+            d = os.path.join(f'{RH}/text', os.path.relpath(top, X)); os.makedirs(d, exist_ok=True)
+            for f in files:
+                s, t = os.path.join(top, f), os.path.join(d, f)
+                if not os.path.exists(t) or not os.path.samefile(s, t): cp(s, t)
+    return ok
+
+
+def step_hd_text(log):
+    """the HD fonts again (hd_gamedata makes them too)"""
+    return (stage('HD fonts') and py(log, 'build_ui_hd.py', R, RH, 'fonts')
+            and py(log, 'zwrap.py', *[f'{RH}/gfx/{n}.spr' for n in FONT_SHEETS if os.path.isfile(f'{RH}/gfx/{n}.spr')]))
 
 
 def pack_data(log, folder, name):
@@ -536,7 +596,9 @@ def step_hd_gamedata(log):
     for f in ('knight', 'enemies'):
         rm(f'{RH}/gfx/{f}.spr'); cp(f'{d}/{f}.spr', f'{RH}/gfx/{f}.spr')
     return stage('HD menus') and py(log, 'build_ui_hd.py', R, RH) and \
-        py(log, 'zwrap.py', *[f'{RH}/gfx/{n}.spr' for n in ('hud', 'ui', 'dialog', 'font_text', 'font_menu', 'font_big')])
+        py(log, 'zwrap.py', *[f'{RH}/gfx/{n}.spr' for n in ('hud', 'ui', 'dialog', 'font_text', 'font_menu', 'font_big',
+                                                             'font_text_ru', 'font_menu_ru', 'font_big_ru')
+                              if os.path.isfile(f'{RH}/gfx/{n}.spr')])
 
 
 def step_hd_compile(log):
@@ -578,6 +640,7 @@ def main(argv):
         forget(OPT['only']); every = [OPT['only']]
     nrooms = len(rooms_list())
     say(f"HK3DS build: exports in {HKDATA}, rooms from {OPT['rooms']} ({nrooms}), {OPT['jobs']} at a time")
+    threading.Thread(target=heartbeat, daemon=True).start()
     if OUT != TOP: say(f'  output in {OUT}')
     if not step_check(None): fail("requirements: install what's marked MISSING above")
     if OPT['check']:

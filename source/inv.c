@@ -259,7 +259,7 @@ void inv_draw_bottom(void) {
             font_draw(&A.fontText, line, 24, 8 + r * 17, 0.95f, col);
             if (i == V.isel) C2D_DrawRectSolid(10, 13 + r * 17, 0.7f, 6, 6, C2D_Color32(255, 255, 255, 230));
         }
-        if (g_hints) font_draw(&A.fontText, TR("L/R Charms   B/SELECT Close"), 10, 224, 0.85f, C2D_Color32(140, 140, 150, 255));
+        if (g_hints) font_draw(&A.fontText, TR("L/R Charms   B/SELECT Close"), 10, 224, font_fit(&A.fontText, TR("L/R Charms   B/SELECT Close"), BOT_W - 20, 0.85f), C2D_Color32(140, 140, 150, 255));
         return;
     }
     float jx = V.shake > 0 ? (((int)(V.shake * 60) & 1) ? 2 : -2) : 0;
@@ -299,6 +299,6 @@ void inv_draw_bottom(void) {
     }
     if (V.crack) font_draw_centered(&A.fontText, V.crack == 1 ? "*crack*" : "*CRACK*", BOT_W / 2, 186, 1, C2D_Color32(255, 160, 160, 255));
     if (!at_bench()) wrap_text(&A.fontText, TR("Charms can only be changed while resting at a bench."), 14, 196, BOT_W - 28, 0.85f, C2D_Color32(160, 160, 170, 255));
-    if (g_hints) font_draw(&A.fontText, TR("A Equip   L/R Items   B/SELECT Close"), 10, 224, 0.85f, C2D_Color32(140, 140, 150, 255));
+    if (g_hints) font_draw(&A.fontText, TR("A Equip   L/R Items   B/SELECT Close"), 10, 224, font_fit(&A.fontText, TR("A Equip   L/R Items   B/SELECT Close"), BOT_W - 20, 0.85f), C2D_Color32(140, 140, 150, 255));
     if (V.flash > 0) C2D_DrawRectSolid(0, 0, 0.95f, BOT_W, BOT_H, C2D_Color32f(1, 1, 1, V.flash * 2));
 }

@@ -175,5 +175,5 @@ void journal_draw_bottom(void) {
         C2D_DrawRectSolid(BOT_W - 4, Y0, 0.6f, 2, h, C2D_Color32(255, 255, 255, 40));
         C2D_DrawRectSolid(BOT_W - 4, by, 0.65f, 2, bh, C2D_Color32(255, 255, 255, 160));
     }
-    if (g_hints) font_draw(&A.fontText, TR("L/R Inventory   B/SELECT Close"), 10, 224, 0.85f, C2D_Color32(140, 140, 150, 255));
+    if (g_hints) font_draw(&A.fontText, TR("L/R Inventory   B/SELECT Close"), 10, 224, font_fit(&A.fontText, TR("L/R Inventory   B/SELECT Close"), BOT_W - 20, 0.85f), C2D_Color32(140, 140, 150, 255));
 }

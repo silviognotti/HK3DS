@@ -110,7 +110,7 @@ void map_draw_area(float bx, float by, float bw, float bh, float alpha) {
     map_init();
     int a = curArea;
     if (a < 0 || !has_map(a)) {
-        font_draw_centered(&A.fontText, a < 0 ? "" : TR("No map of this area"), bx + bw / 2, by + bh / 2 - 8, 1, C2D_Color32(150, 150, 160, (int)(255 * alpha)));
+        font_draw_centered(&A.fontText, a < 0 ? "" : TR("No map of this area"), bx + bw / 2, by + bh / 2 - 8, a < 0 ? 1 : font_fit(&A.fontText, TR("No map of this area"), bw - 8, 1), C2D_Color32(150, 150, 160, (int)(255 * alpha)));
         return;
     }
     float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;

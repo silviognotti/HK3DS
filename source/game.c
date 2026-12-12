@@ -194,6 +194,24 @@ static void preload_sounds(void) {     // the Knight's and the UI's sounds, so t
         "begin_button", "bench_rest", "hero_death_v2", "ui_button_confirm", "ui_change_selection", "hero_walk_footsteps_stone", "geo_deplete_count_down", "geo_rock_hit_1", "breakable_wall_hit_1", "breakable_wall_death", "chest_open" };
     for (unsigned i = 0; i < sizeof names / sizeof *names; i++) sfx_preload(names[i]);
 }
+// The fonts of the chosen language: the Cyrillic ones (font_*_ru.spr, Windows-1251) for Russian, the Latin-1 ones for
+// the rest (lang_set calls this when the language changes family). The fonts they replace may still be in the frame
+// the GPU is drawing, so they're freed after the next frame starts (assets_fonts_gc, once C3D_FrameBegin has waited for
+// the frame before). Without the Russian sheets (an export without the game's Russian fonts), the Latin ones stay.
+static Font oldFonts[6]; static int nOldFonts;
+void assets_fonts(void) {
+    const char *sfx = lang_cyrillic(g_lang) ? "_ru" : "";
+    Font *fs[3] = { &A.fontMenu, &A.fontBig, &A.fontText }; const char *nm[3] = { "font_menu", "font_big", "font_text" };
+    for (int i = 0; i < 3; i++) {
+        char p[64]; snprintf(p, sizeof p, "romfs:/gfx/%s%s.spr", nm[i], sfx);
+        Font f; memset(&f, 0, sizeof f);
+        if (!font_load(&f, p)) continue;
+        if (nOldFonts < 6) oldFonts[nOldFonts++] = *fs[i]; else spr_free(&fs[i]->set);
+        *fs[i] = f;
+    }
+}
+void assets_fonts_gc(void) { while (nOldFonts > 0) spr_free(&oldFonts[--nOldFonts].set); }
+
 bool assets_load(void) {
     preload_sounds();
     bool ok = true;
@@ -204,6 +222,7 @@ bool assets_load(void) {
     ok &= font_load(&A.fontMenu, "romfs:/gfx/font_menu.spr");
     ok &= font_load(&A.fontBig, "romfs:/gfx/font_big.spr");
     ok &= font_load(&A.fontText, "romfs:/gfx/font_text.spr");
+    if (lang_cyrillic(g_lang)) assets_fonts();
     dlg_init();
     menus_init();
     spr_load(&icons, "romfs:/gfx/icons.spr");
@@ -1780,7 +1799,7 @@ int game_update(float dt, u32 down, u32 held, u32 up, circlePosition cp) {
         } else {
             if (down & (KEY_DUP | KEY_DDOWN)) { pauseSel = (pauseSel + ((down & KEY_DUP) ? 3 : 1)) % 4; pausePtrT = 0; sfx_play("button", 0.6f); }
             if (down & (KEY_DLEFT | KEY_DRIGHT | (pauseSel >= 2 ? KEY_A : 0))) {
-                if (pauseSel == 2) { lang_set((g_lang + 1) % LANG_COUNT); ach_reload(); }      // Language
+                if (pauseSel == 2) { lang_set((g_lang + ((down & KEY_DLEFT) ? LANG_COUNT - 1 : 1)) % LANG_COUNT); ach_reload(); }      // Language (Left: back)
                 else if (pauseSel == 3) g_hints = !g_hints;                                     // Button Hints
                 else {
                     float d = (down & KEY_DLEFT) ? -0.1f : 0.1f; float *v = pauseSel == 0 ? &g_musicVolume : &g_sfxVolume;
@@ -2286,7 +2305,7 @@ void game_draw_top(void) {
                 font_draw_centered(&A.fontMenu, oi[i], TOP_W / 2, y, 1, wc);
                 if (i == pauseSel) menu_draw_pointers(TOP_W / 2, y + A.fontMenu.lineh / 2, font_width(&A.fontMenu, oi[i]) / 2, pausePtrT);
             }
-            if (g_hints) font_draw_centered(&A.fontText, TR("Left/Right: change    B: back"), TOP_W / 2, 200, 0.9f, C2D_Color32f(0.7f, 0.7f, 0.75f, pa));
+            if (g_hints) font_draw_centered(&A.fontText, TR("Left/Right: change    B: back"), TOP_W / 2, 200, font_fit(&A.fontText, TR("Left/Right: change    B: back"), TOP_W - 16, 0.9f), C2D_Color32f(0.7f, 0.7f, 0.75f, pa));
         }
     }
     inv_draw_top();
