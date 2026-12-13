@@ -32,6 +32,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 STEPS = 'check index lookups objects rooms install pack particles tables gamedata text compile'.split()
 HDSTEPS = 'hd_copy hd_rooms hd_objects hd_gamedata hd_text hd_compile'.split()
+# for updates only (--only, with --rooms): a full build's rooms / hd_rooms steps already do what these do
+UPDSTEPS = 'layers hd_layers'.split()
 
 T = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 TOP = os.path.dirname(T)
@@ -88,7 +90,8 @@ def parse(argv):
         elif a == '--relink-hd': OPT['relink'] = True
         elif a == '--no-workers': OPT['workers'] = False
         elif a == '--list':
-            say('steps:', ' '.join(STEPS)); say('HD steps (--hd):', ' '.join(HDSTEPS)); sys.exit(0)
+            say('steps:', ' '.join(STEPS)); say('HD steps (--hd):', ' '.join(HDSTEPS))
+            say('update steps (--only, with --rooms):', ' '.join(UPDSTEPS)); sys.exit(0)
         elif a in ('-h', '--help'): say(__doc__); sys.exit(0)
         else: usage_exit(f'unknown option {a} (python tools/build.py --help)')
         i += 1
@@ -585,6 +588,20 @@ def hd_room(r, log):
 
 
 def step_hd_rooms(log): return run_rooms('hd_rooms', log, hd_room)
+
+
+def layers_one(r, log):
+    """the room's art layers baked again and installed (its collision, exits and entities stay as they are)"""
+    if not os.path.isfile(f'{W}/rooms/{r}.room'): return True
+    if not py(log, 'rebake_layers.py', f'{W}/rooms', r): return False
+    L, RL = f'{W}/rooms/{r}.lyr', f'{R}/rooms/{r}.lyr'
+    if not os.path.isfile(L): return True
+    rm(RL); cp(L, RL)
+    return py(log, 'lyr_v2.py', RL) and py(log, 'zwrap.py', RL) and py(log, 'lyr_solidify.py', RL)
+
+
+def step_layers(log): return run_rooms('layers', log, layers_one)        # update: the rooms in --rooms
+def step_hd_layers(log): return run_rooms('hd_layers', log, hd_room)     # the same for the HD art
 def step_hd_objects(log): return run_rooms('hd_objects', log, lambda r, l: py(l, 'pack_objs_hd.py', R, RH, r))
 
 
@@ -630,7 +647,7 @@ def main(argv):
         say(f'linked {link_tree(R, RH)} new files of romfs/ into romfs_hd/'); return 0
     every = STEPS + (HDSTEPS if OPT['hd'] else [])
     for s in (OPT['frm'], OPT['only']):
-        if s and s not in STEPS + HDSTEPS: usage_exit(f"no step '{s}' (python tools/build.py --list)")
+        if s and s not in STEPS + HDSTEPS + (UPDSTEPS if s == OPT['only'] else []): usage_exit(f"no step '{s}' (python tools/build.py --list)")
     if OPT['frm']:
         on = False
         for s in every:

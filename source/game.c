@@ -2078,12 +2078,24 @@ static void debug_draw_boxes(void) {
 }
 
 /* ---------------- the Knight's HeroLight ---------------- */
-// Knight_0.prefab 'HeroLight': a soft additive glow (haze2, scale 3) at his feet, tinted by the scene's heroLightColor.
+// Knight_0.prefab 'HeroLight': a soft glow (haze2, scale 3) at his feet, tinted by the scene's heroLightColor.
 // It sits at his depth among the scenery, so it lights what's behind him and never the foreground silhouettes.
 // (tools/build_herolight.py: romfs/gfx/herolight.a8, romfs/text/herolight.txt)
+// Its material is UIBlendLinearLight (the "UI/BlendModes/LinearLight" shader): what's under it becomes
+// base + 2 * light - 1, mixed in by the sprite's alpha, so each channel gains alpha * (2 * colour - 1). haze2 is a
+// pale blue (0.725, 0.784, 0.965): in white light that's about 0.45 red, 0.57 green and 0.93 blue for each unit of
+// alpha. It was added here as plain white (0.97 on every channel), twice as strong in red and green as the game's: the
+// glow came out white and the objects just behind him, lit by it (game_herolight_at), washed out pale (issue #23)
 static C3D_Tex hlTex; static Tex3DS_SubTexture hlSub; static C2D_Image hlImg; static int hlState;   // 0 untried, 1 ok, -1 missing
 static float hlW = 17.5f, hlH = 15.5f, hlOx = 0, hlOy = -0.6f, hlCol[4] = { 1, 1, 1, 0.6f }; static char hlRoom[40];
 static const u8 *hlLin;      // the light's falloff, for game_herolight_at
+#define HL_LUM 0.965f        // herolight.a8 holds haze2's alpha times its brightest channel (build_herolight.py)
+static const float hlTexCol[3] = { 0.725f, 0.784f, 0.965f };     // haze2's own colour
+static float hlAdd[3] = { 0.45f, 0.568f, 0.93f };                 // what each unit of the light's alpha adds, per channel
+static void herolight_add(void) {
+    for (int i = 0; i < 3; i++) { float b = hlTexCol[i] * (hlCol[i] > 1 ? 1 : hlCol[i]) * 2 - 1; hlAdd[i] = b > 0 ? b : 0; }
+}
+void game_herolight_rgb(float *rgb) { rgb[0] = hlAdd[0]; rgb[1] = hlAdd[1]; rgb[2] = hlAdd[2]; }
 // How much of the Knight's light falls on a point (0..1): his HeroLight sprite sits just behind him (z +0.031), so in
 // the game it lights what's behind it, the statues, poles and mushrooms just behind his plane among them. Those are
 // drawn after the light here (in among the gameplay plane's art, which has to cover the light): uo.c tints them by
@@ -2092,13 +2104,14 @@ float game_herolight_at(float wx, float wy) {
     if (!hlLin || P.dead || !roomLoaded) return 0;
     float u = (wx - (KX + hlOx)) / hlW + 0.5f, v = 0.5f - (wy - (KY + hlOy)) / hlH;
     if (u <= 0 || u >= 1 || v <= 0 || v >= 1) return 0;
-    float l = hlCol[0] > hlCol[1] ? hlCol[0] : hlCol[1]; if (hlCol[2] > l) l = hlCol[2]; if (l > 1) l = 1;
-    return hlLin[(int)(v * 128) * 128 + (int)(u * 128)] / 255.0f * hlCol[3] * l;
+    float a = hlLin[(int)(v * 128) * 128 + (int)(u * 128)] / (255.0f * HL_LUM) * hlCol[3];
+    return a > 1 ? 1 : a;      // the light's alpha there: game_herolight_rgb is what each unit of it adds
 }
 static void herolight_room(const char *room) {
     if (!strcmp(hlRoom, room)) return;
     snprintf(hlRoom, sizeof hlRoom, "%s", room);
     hlCol[0] = hlCol[1] = hlCol[2] = 1; hlCol[3] = 0.6f; uo_ambient[0] = uo_ambient[1] = uo_ambient[2] = 1;
+    herolight_add();
     size_t sz; char *t = read_file("romfs:/text/herolight.txt", &sz); if (!t) return;
     size_t L = strlen(room);
     for (char *p = t; p && *p; ) {
@@ -2109,6 +2122,7 @@ static void herolight_room(const char *room) {
         p = nl ? nl + 1 : NULL;
     }
     free(t);
+    herolight_add();
 }
 static void herolight_draw(void) {
     if (!roomLoaded) return;
@@ -2133,7 +2147,8 @@ static void herolight_draw(void) {
     herolight_room(R.id);
     float w = hlW * PPU, h = hlH * PPU;
     float cx = world_to_sx(KX + hlOx), cy = world_to_sy(KY + hlOy);
-    C2D_ImageTint tint; u32 c = C2D_Color32f(hlCol[0] > 1 ? 1 : hlCol[0], hlCol[1] > 1 ? 1 : hlCol[1], hlCol[2] > 1 ? 1 : hlCol[2], hlCol[3]);
+    float al = hlCol[3] / HL_LUM; if (al > 1) al = 1;
+    C2D_ImageTint tint; u32 c = C2D_Color32f(hlAdd[0], hlAdd[1], hlAdd[2], al);
     for (int i = 0; i < 4; i++) { tint.corners[i].color = c; tint.corners[i].blend = 1; }
     gfx_tint_mode(false);         // an alpha-only texture takes its colour from the tint
     gfx_additive(true);

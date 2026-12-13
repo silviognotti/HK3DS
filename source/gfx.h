@@ -48,6 +48,8 @@ int  spr_named(const SpriteSet *s, const char *name);       // frame index or -1
 void spr_draw(const SpriteSet *s, int frame, float x, float y, float sx, float sy, float alpha);
 void spr_draw_ex(const SpriteSet *s, int frame, float x, float y, float sx, float sy, float angleDeg, float alpha, float flash);
 void spr_draw_col(const SpriteSet *s, int frame, float x, float y, float sx, float sy, float angleDeg, float r, float g, float b, float alpha, float flash);
+// the sprite's shape filled with one colour (its alpha kept): the Knight's light added over objects (uo.c)
+void spr_draw_solid(const SpriteSet *s, int frame, float x, float y, float sx, float sy, float angleDeg, float r, float g, float b, float alpha);
 void spr_draw_fill(const SpriteSet *s, int frame, float x, float y, float sx, float sy, float frac, float alpha);   // bottom part only (liquid fill)
 void gfx_additive(bool on);
 void gfx_tint_mode(bool mult);      // citro2d tint: multiply (true) or blend towards the colour (false, the default)

@@ -199,6 +199,15 @@ finally:
     import time as _t
     if _t.sleep.__name__ == '<lambda>': _t.sleep = real_sleep
 
+# an update that bakes some rooms' art again: the steps, and the rooms list build.py gets (--rooms)
+try:
+    full, std, hds = S.update_steps('1.2.1', '1.2.2')
+    rl = S.update_rooms_file(tempfile.mkdtemp())
+    with open(rl, encoding='utf-8') as f: n = sum(1 for l in f if l.strip())
+    check('update 1.2.1 -> 1.2.2: layers and hd_layers, for the listed rooms', not full and std == ['layers'] and hds == ['hd_layers'] and n == len(S.UPDATE_ROOMS) > 0, f'{std} {hds} {n}')
+except Exception as e:
+    check('update steps', False, repr(e))
+
 # 5. (Windows, or HK3DS_SMOKE_DOWNLOADS=1) the downloads: ffmpeg with the Vorbis encoder build_music.py uses, and
 #    AssetRipper started the way export_game() starts it, answering its web commands
 if os.name == 'nt' or os.environ.get('HK3DS_SMOKE_DOWNLOADS'):

@@ -35,7 +35,19 @@ Everything in those rooms runs the game's own scripts (PlayMaker state machines 
 - **Music**: each room's music and ambience follow the game's music cues and music regions.
 - Glow and light sprites are drawn with additive blending, like in the game.
 
-## v1.2.2: broken pieces come to rest
+## v1.2.2: acid and water surfaces, the Knight's light, and broken pieces that come to rest
+- **Acid lakes and pools have their surface again, and the tall columns of light over them are gone** (issue #24).
+  The surface line and the glow of every acid and water pool sit under two transforms turned in 3D (a half turn about
+  a diagonal, each cancelling the other), which the conversion composed as if they were turned flat: the surfaces
+  ended up about 6 units under the acid, stretched 17 times taller, so the acid had no visible top and stood in bright
+  and dark vertical bands, and its bubbles seemed to rise from thin air above it. The conversion now composes such
+  transforms the way Unity does. The same fix puts Greenpath's light beams and a few sloped roofs in the Crossroads
+  and the City of Tears where they belong. 107 rooms' art changes: **updating bakes those rooms again** (HK3DS Setup
+  does it for you: the `layers` and `hd_layers` steps, only those rooms).
+- **The Knight's light is the game's colour and strength** (issue #23). Its material blends by "linear light", which
+  adds about 0.45 red, 0.57 green and 0.93 blue for each unit of its pale blue sprite's alpha; it was added as plain
+  white, twice as strong in red and green. The glow around him is now the game's soft blue, and the statues,
+  mushrooms and other objects just behind him are lit by it without washing out pale.
 - **A broken object's pieces stop once they land.** When you break a pod, a torch, a pole or a pot, its pieces (and
   rubble, bottle glass, the chunks some bosses shed) carry the game's "Geo Small" physics material, whose friction
   stops them on the floor within a few frames. Here they had no friction, so a piece that landed while still moving

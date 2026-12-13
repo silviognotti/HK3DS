@@ -422,6 +422,18 @@ void spr_draw_col(const SpriteSet *s, int frame, float x, float y, float sx, flo
     C2D_DrawImage(f->img, &p, &tint);
 }
 
+void spr_draw_solid(const SpriteSet *s, int frame, float x, float y, float sx, float sy, float angleDeg, float r, float g, float b, float alpha) {
+    if (!s->loaded || frame < 0 || frame >= s->nframes || alpha <= 0) return;
+    const Frame *f = &s->frames[frame]; if (!f->img.tex || !f->img.tex->data) return;
+    float L = sx >= 0 ? f->ox * sx : -(f->ox + f->w) * -sx;
+    float T = sy >= 0 ? f->oy * sy : -(f->oy + f->h) * -sy;
+    C2D_DrawParams p = { { x, y, f->w * sx, f->h * sy }, { -L, -T }, 0.5f, -angleDeg * 3.14159265f / 180.0f };
+    gfx_tint_mode(false);
+    u32 c = C2D_Color32f(r < 0 ? 0 : r > 1 ? 1 : r, g < 0 ? 0 : g > 1 ? 1 : g, b < 0 ? 0 : b > 1 ? 1 : b, alpha > 1 ? 1 : alpha);
+    C2D_ImageTint tint; for (int i = 0; i < 4; i++) { tint.corners[i].color = c; tint.corners[i].blend = 1; }
+    C2D_DrawImage(f->img, &p, &tint);
+}
+
 /* ---------------- animation ---------------- */
 void anim_play_idx(AnimPlayer *a, int idx, bool restart) {
     if (idx < 0) return;

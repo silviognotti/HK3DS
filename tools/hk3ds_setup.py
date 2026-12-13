@@ -555,6 +555,7 @@ def run_build(work, args, ffdir):
 def update_steps(old, new):
     """tools/data/update_steps.txt: the steps to run again to bring a build made by version old up to new"""
     std, hd, full = [], [], False
+    UPDATE_ROOMS.clear()
     with open(os.path.join(TOOLS, 'data', 'update_steps.txt'), encoding='utf-8') as f:
         for l in f:
             l = l.split('#')[0].split()
@@ -565,8 +566,24 @@ def update_steps(old, new):
             if parts[0].strip() == 'all': full = True
             std += [s for s in parts[0].split() if s not in ('-', 'all')]
             if len(parts) > 1: hd += [s for s in parts[1].split() if s != '-']
-    order = 'index lookups objects rooms install pack particles tables gamedata text compile relink hd_copy hd_rooms hd_objects hd_gamedata hd_text hd_compile'.split()
+            # layers / hd_layers bake again only the rooms in tools/data/relayer/<version>.txt
+            rl = os.path.join(TOOLS, 'data', 'relayer', f'{l[0]}.txt')
+            if os.path.isfile(rl) and ('layers' in l or 'hd_layers' in l):
+                with open(rl, encoding='utf-8') as g:
+                    UPDATE_ROOMS.update(r.strip() for r in g if r.strip())
+    order = 'index lookups objects rooms install layers pack particles tables gamedata text compile relink hd_copy hd_rooms hd_layers hd_objects hd_gamedata hd_text hd_compile'.split()
     return full, sorted(set(std), key=order.index), sorted(set(hd), key=order.index)
+UPDATE_ROOMS = set()      # the rooms the update's layers / hd_layers steps bake again
+
+
+def update_rooms_file(work):
+    """UPDATE_ROOMS as a rooms list for build.py --rooms (in the build's order)"""
+    with open(os.path.join(TOOLS, 'data', 'all_rooms.txt'), encoding='utf-8') as f:
+        rooms = [r.strip() for r in f if r.strip() in UPDATE_ROOMS]
+    p = os.path.join(work, 'work', 'update_rooms.txt')
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, 'w', encoding='utf-8') as f: f.write('\n'.join(rooms) + '\n')
+    return p
 
 
 def build(cfg, work, variants, jobs, ffdir):
@@ -588,6 +605,8 @@ def build(cfg, work, variants, jobs, ffdir):
             for s in std + (hds if hd else []):
                 if s == 'relink':
                     ok = run_build(work, ['--relink-hd'], ffdir)
+                elif s in ('layers', 'hd_layers'):
+                    ok = run_build(work, ['--only', s, '--jobs', str(jobs), '--rooms', update_rooms_file(work)] + (['--hd'] if s.startswith('hd_') else []), ffdir)
                 else:
                     ok = run_build(work, ['--only', s, '--jobs', str(jobs)] + (['--hd'] if s.startswith('hd_') else []), ffdir)
                 if not ok: die(f'the update step {s} failed (its log: {work}/work/logs/{s}.log)')

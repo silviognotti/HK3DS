@@ -93,6 +93,13 @@ FADER_PREFIXES = ('black_fader', 'white_fader')
 
 def base(n): return re.sub(r'\s*\(\d+\)$', '', n)
 
+def _quat_mat(q):
+    x, y, z, w = (q.get(k, 0.0) for k in 'xyzw')
+    n = math.sqrt(x * x + y * y + z * z + w * w) or 1.0; x, y, z, w = x / n, y / n, z / n, w / n
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+
 class SceneT:
     def __init__(self, objs):
         self.objs = objs
@@ -141,6 +148,20 @@ class SceneT:
             n = str(self.go[t['m_GameObject']['fileID']]['m_Name'])
             r = dict(x=p['x'], y=p['y'], z=p['z'], a=a, sx=s['x'] * fx, sy=s['y'], sz=s['z'], active=act, top=n, names=[n],
                      M=L, tx=p['x'], ty=p['y'])
+        # Turned about x or y (in 3D): the angle-and-scales sums above only hold for turns in the picture's plane.
+        # The water and acid surfaces (water_components and acid_water_top: each turned 180 degrees about a diagonal,
+        # the two cancelling out) came out 6 units under the acid, stretched 17 times taller: the acid had no surface
+        # line and stood in tall bright columns (issue #24); Greenpath's light beams and the City's sloped roofs were
+        # off too. Under such a turn the full 3D transform is composed, as Unity does, and read back as position,
+        # depth, angle and scales.
+        L4 = np.eye(4); L4[:3, :3] = _quat_mat(q) @ np.diag([s['x'], s['y'], s['z']]); L4[:3, 3] = [p['x'], p['y'], p['z']]
+        P4 = self._w[par]['M4'] if par in self.tr else None
+        r['M4'] = P4 @ L4 if P4 is not None else L4
+        r['tilt'] = (abs(q['x']) > 1e-3 or abs(q['y']) > 1e-3) or (par in self.tr and self._w[par]['tilt'])
+        if r['tilt']:
+            M4 = r['M4']; na = math.atan2(M4[1, 0], M4[0, 0])
+            r.update(x=float(M4[0, 3]), y=float(M4[1, 3]), z=float(M4[2, 3]), a=na, sx=math.hypot(M4[0, 0], M4[1, 0]),
+                     sy=float(-math.sin(na) * M4[0, 1] + math.cos(na) * M4[1, 1]), fixed=True)
         self._w[tid] = r
         return r
 

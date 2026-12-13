@@ -3,6 +3,7 @@
 #   -     nothing: the new .cia is all that version needs (its game data didn't change)
 #   all   everything again from the export (the export itself is read differently)
 #   relink   link into romfs_hd/ the files romfs/ has that it doesn't
+#   layers / hd_layers   bake again the art of only the rooms in tools/data/relayer/<version>.txt
 # The setup runs the steps of every version newer than the build's, in build order, then packs the data files again.
 # Add a line here with every release (a release with no line counts as '-').
 1.1.1   lookups install gamedata | relink hd_gamedata
@@ -15,4 +16,4 @@
 1.1.8   -                        | -
 1.2.0   tables text              | hd_text
 1.2.1   -                        | -
-1.2.2   -                        | -
+1.2.2   layers                   | hd_layers

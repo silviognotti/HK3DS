@@ -1782,7 +1782,8 @@ static void draw_tmp(UObj *o, float x, float y, float pxPerUnit) {
 }
 static void draw_obj_(UObj *o, float x, float y, float k);
 static float drawLight;      // the Knight's light on the object being drawn (draw_obj): added in a second, additive pass
-static bool lightPass;       // drawing that pass: the sprite's shape in white at drawLight, added
+static float lightRGB[3];    // what each unit of it adds (game_herolight_rgb: the game's linear light blend)
+static bool lightPass;       // drawing that pass: the sprite's shape in lightRGB at drawLight, added
 static float obj_z(UObj *o);
 static void draw_obj(UObj *o, float x, float y, float k) {
 #ifdef __HOST__
@@ -1798,7 +1799,10 @@ static void draw_obj(UObj *o, float x, float y, float k) {
     drawLight = 0;
     if (!o->additive && !o->hud && o->bank != 1) {
         float z = obj_z(o);
-        if (z > 0.035f && z < 0.8f) { extern float game_herolight_at(float, float); uo_world(o); drawLight = game_herolight_at(o->wx, o->wy); }
+        if (z > 0.035f && z < 0.8f) {
+            extern float game_herolight_at(float, float); extern void game_herolight_rgb(float *);
+            uo_world(o); drawLight = game_herolight_at(o->wx, o->wy); game_herolight_rgb(lightRGB);
+        }
     }
     if (o->additive) { gfx_additive(true); draw_obj_(o, x, y, k); gfx_additive(false); }
     else draw_obj_(o, x, y, k);
@@ -1837,7 +1841,7 @@ static void draw_obj_(UObj *o, float x, float y, float k) {      // k: screen sc
         float r = o->tintR, g = o->tintG, b = o->tintB, al = o->tintA;
         if (o->sr.has) { r *= o->sr.r; g *= o->sr.g; b *= o->sr.b; al *= o->sr.a; }
         if (o->sr.lit && !o->hud) { r *= uo_ambient[0]; g *= uo_ambient[1]; b *= uo_ambient[2]; }
-        if (lightPass) spr_draw_col(ss, gf, x, y, scx, scy, o->wrz, 1, 1, 1, al * drawLight, 1);
+        if (lightPass) spr_draw_solid(ss, gf, x, y, scx, scy, o->wrz, lightRGB[0], lightRGB[1], lightRGB[2], al * drawLight);
         else spr_draw_col(ss, gf, x, y, scx, scy, o->wrz, r, g, b, al, o->flash > 0 ? 0.75f : 0);
     } else if (o->sr.has && o->sr.en && o->sr.frame >= 0 && !o->sr.cutout) {
         const SpriteSet *ss = o->sr.set == 1 ? game_icons() : SETOF(o);
@@ -1846,7 +1850,7 @@ static void draw_obj_(UObj *o, float x, float y, float k) {      // k: screen sc
         if (o->overlay) a *= 0.35f;
         float r = o->sr.r * o->tintR, g = o->sr.g * o->tintG, b = o->sr.b * o->tintB;
         if (o->sr.lit && !o->hud) { r *= uo_ambient[0]; g *= uo_ambient[1]; b *= uo_ambient[2]; }
-        if (a > 0.01f && lightPass) spr_draw_col(ss, o->sr.frame, x, y, o->sr.fx ? -scx : scx, o->sr.fy ? -scy : scy, o->wrz, 1, 1, 1, a * drawLight, 1);
+        if (a > 0.01f && lightPass) spr_draw_solid(ss, o->sr.frame, x, y, o->sr.fx ? -scx : scx, o->sr.fy ? -scy : scy, o->wrz, lightRGB[0], lightRGB[1], lightRGB[2], a * drawLight);
         else if (a > 0.01f) spr_draw_col(ss, o->sr.frame, x, y, o->sr.fx ? -scx : scx, o->sr.fy ? -scy : scy, o->wrz, r, g, b, a, o->flash > 0 ? 0.75f : 0);
     }
     if (o->tmp.has && o->tmp.en && o->tmp.text && !lightPass) draw_tmp(o, x, y, 16 * k);
