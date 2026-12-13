@@ -722,6 +722,16 @@ void room_draw_over(Room *r, float camx, float camy) {
 
 void (*room_plane_hook)(void);     // the back pass calls this just before the gameplay plane's layers (hero light)
 
+// The gameplay plane's art just in front of it (z -1.5 to 0: the near edges of floors, stones, grass) is in front of
+// the Knight, the enemies and the statues in the game (each sorts with them by depth, and none of it sorts behind them
+// by layer or order). It used to be drawn behind them, so a statue's base stood out over the ledge it stands behind
+// and the Knight's feet over the floor's front stones (issue #22). game_draw_top draws it after the objects at the
+// gameplay plane and its far side (room_draw_plane_front), and before the ones nearer the camera.
+bool room_layer_plane_front(const Layer *L) { return (L->front & 1) && !(L->front & 4) && L->F <= 1.001f; }
+void room_draw_plane_front(Room *r, float camx, float camy) {
+    for (int li = 0; li < r->nlayers; li++) if (room_layer_plane_front(&r->layers[li])) draw_layer_tiles(r, li, camx, camy);
+}
+
 void room_draw_layers(Room *r, float camx, float camy, bool front) {
     bool hooked = front;
     if (!r->blob) return;
@@ -781,13 +791,12 @@ void room_draw_layers(Room *r, float camx, float camy, bool front) {
     float prevF = front ? 1.02f : 0.0f;
     for (int li = 0; li < r->nlayers; li++) {
         Layer *L = &r->layers[li];
-        // the gameplay-plane 'front' layer (grass, small plants) is drawn behind the Knight so he never disappears;
-        // only true foreground parallax layers (F > 1) cover him, like in HK
         if (L->front & 4) continue;      // an 'over' layer: drawn last (room_draw_over)
         // the hook (the Knight's light) goes in before the gameplay plane: the black terrain and the art laid over it
         // cover it, as in the game (lit over the tiles it made a grey patch on the black ground, cut off square by
         // the black filler sprites next to it)
         if (!hooked && L->F >= 0.999f) { hooked = true; if (room_plane_hook) room_plane_hook(); }
+        if (!front && room_layer_plane_front(L)) continue;     // drawn over the Knight: room_draw_plane_front
         bool isFront = (L->front & 1) && L->F > 1.001f, isAdd = (L->front & 2) != 0;   // bit 1: an additive (glow) layer
 #ifdef __HOST__
         { static char lastId[32]; static int once = 0; if (strcmp(lastId, r->id)) { strcpy(lastId, r->id); once = 0; } if (getenv("HK_LAYERINFO") && once < r->nlayers) { once++; fprintf(stderr, "[layer %d] F=%.3f res=%.2f front=%d x0=%.0f y0=%.0f tiles=%dx%d\n", li, L->F, L->res, L->front, L->x0, L->y0, L->tx, L->ty); } }

@@ -2201,7 +2201,7 @@ void game_draw_top(void) {
     }
     if (!g_noFront) masks_draw_range(camx, camy, 0.98f, 1.0f);    // masks just behind the gameplay plane
     particles_draw_range(camx, camy, 0.98f, 1.0f);
-    uo_draw(camx, camy, 1);
+    uo_draw_range(camx, camy, 0.98f, 1.00001f);     // the objects at the gameplay plane and just behind it (the Knight among them)
     if (SH.active) {
         int f = anim_cur_frame(&SH.anim);
         float scx = SH.facing > 0 ? -1 : 1, jx = 0, jy = 0;
@@ -2235,6 +2235,8 @@ void game_draw_top(void) {
             spr_draw(&A.knight, sf, world_to_sx(KX + ox), world_to_sy(KY + oy), ssx, ssy, 1);
         }
     }
+    if (roomLoaded) room_draw_plane_front(&R, camx, camy);             // the plane's near art: over them, as in the game
+    uo_draw_range(camx, camy, 1.00001f, 1.02f);                         // then the objects nearer than the plane
     particles_draw_range(camx, camy, 1.0f, 1.02f);
     if (!g_noFront) masks_draw_range(camx, camy, 1.0f, 1.02f);     // and just in front of it
     SECFILL(3);
@@ -2327,6 +2329,8 @@ void game_draw_top(void) {
                 font_draw_centered(&A.fontMenu, pi[i], TOP_W / 2, y, 1, wc);
                 if (i == pauseSel) menu_draw_pointers(TOP_W / 2, y + A.fontMenu.lineh / 2, font_width(&A.fontMenu, pi[i]) / 2, pausePtrT);
             }
+            // the room's name, small in the corner: for bug reports ("which room was that?")
+            font_draw(&A.fontText, R.id, 6, TOP_H - 16, 0.7f, C2D_Color32f(0.55f, 0.55f, 0.6f, pa));
         } else {
             char a[64], b[64], c[64], d[64];
             snprintf(a, sizeof a, "%s  %d", lang_get_or_key("AUDIO_MUSIC_VOL", "MainMenu"), (int)roundf(g_musicVolume * 10));
