@@ -38,6 +38,7 @@ typedef struct {           // one frame of input, already mapped to HK actions
     bool atkP, atkH;
     bool dashP, dashH;
     bool castP, focusH;
+    bool lookUpH, lookDownH;           // the New 3DS's C-stick: look up / down at once
 } HeroInput;
 
 typedef struct {

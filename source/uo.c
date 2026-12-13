@@ -1663,6 +1663,12 @@ void uo_update(float dt) {
         if (ka > 0 && uo_frame % ka == 0) for (int i = 0; i < nobjs; i++) { UObj *o = &objs[i];
             if (o->used && !o->destroyed && o->bank != 1 && uo_comp(o, C_HEALTH) && !uo_comp(o, C_CORPSE) && !hm_died(o) && uo_active(o) && fabsf(uo_wx(o) - P.x) < 16 && fabsf(uo_wy(o) - P.y) < 10) { hm_set_invincible(o, false); hm_hit(o, 9999, 0, ATK_NAIL, 1); } }   // on screen only (later waves wait parked off-screen)
     }
+    {   // test: HK_SENDEV="frame:Object:EVENT" sends an FSM event to the objects of that name at that frame
+        static int sf = -1; static char so[64], se[64];
+        if (sf == -1) { sf = -2; const char *e = getenv("HK_SENDEV"); if (e && sscanf(e, "%d:%63[^:]:%63[^\n]", &sf, so, se) != 3) sf = -2; }
+        if (sf >= 0 && uo_frame == sf) for (int i = 0; i < nobjs; i++) if (objs[i].used && !objs[i].destroyed && !strcmp(objs[i].name, so)) {
+            fprintf(stderr, "[sendev %d] %s %s\n", uo_frame, so, se); uo_send_event(&objs[i], se); }
+    }
     {   // test: HK_HITALL="dmg:N" hits every live, hittable enemy for dmg every N frames (a fight without the bot's aim)
         // optional third field "A|B": only while some FSM on the object or its parent is in a state whose name contains A or B
         static int hd = -1, hn; static char hs[128]; if (hd < 0) { hd = 0; const char *e = getenv("HK_HITALL"); if (e) sscanf(e, "%d:%d:%127s", &hd, &hn, hs); }

@@ -1,6 +1,10 @@
 // Hollow Knight's camera: CameraTarget.Update + CameraController.LateUpdate and CameraLockArea zones, ported from
-// the decompiled sources with the _GameCameras prefab values. Camera-centre limits keep HK's view half-size
-// (14.6 x 8.3 units) so the 3DS view (25 x 15 units) never shows past what the game frames.
+// the decompiled sources with the _GameCameras prefab values.
+// The game's view is 29.2 x 16.6 units around the camera; the 3DS shows 25 x 15 of it. The camera-centre limits were
+// kept at the game's (14.6 x 8.3 units in from the room's edges, and each lock zone's own), so at a room's edge the
+// 3DS view stopped 2.1 units short of what the game shows: the wall there, or the opening of a door, was cut off
+// (issue #25). The limits are now widened by the difference (2.1 sideways, 0.8 up and down): the 3DS view can reach
+// every edge the game's view reaches, and never shows past it.
 #include "camera.h"
 #include "hero.h"
 #include "gfx.h"
@@ -9,8 +13,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define HALF_X 14.6f
-#define HALF_Y 8.3f
+#define HK_HALF_X 14.6f                      // the game's view, half
+#define HK_HALF_Y 8.3f
+#define HALF_X (TOP_W / PPU / 2)              // the 3DS view, half (12.5 x 7.5)
+#define HALF_Y (TOP_H / PPU / 2)
+#define MARGIN_X (HK_HALF_X - HALF_X)         // how much farther the 3DS camera's centre may go than the game's
+#define MARGIN_Y (HK_HALF_Y - HALF_Y)
 
 typedef struct { float x0, y0, x1, y1, xmin, xmax, ymin, ymax; bool noUp, noDown, maxPri, inside; int np; float px[32], py[32]; } Lock;   // np > 0: polygon outline
 static Lock locks[64]; static int nlocks;
@@ -70,10 +78,13 @@ void cam_load(const char *room, float sceneW, float sceneH) {
                 l->noUp = a; l->noDown = b; l->maxPri = c; l->inside = false; l->np = 0;
                 char *pp = strstr(ln, " P ");      // polygon zone: " P n x y x y ..."
                 if (pp) { int n = (int)strtol(pp + 3, &pp, 10); for (int k = 0; k < n && k < 32; k++) { l->px[k] = strtof(pp, &pp); l->py[k] = strtof(pp, &pp); } l->np = n > 32 ? 32 : n; }
-                // CameraLockArea.ValidateBounds (Start): unset limits become the defaults; a zone with all four at 0 is ignored
-                if (l->xmin == -1) l->xmin = HALF_X; if (l->xmax == -1) l->xmax = xLimit;
-                if (l->ymin == -1) l->ymin = HALF_Y; if (l->ymax == -1) l->ymax = yLimit;
-                if (!(l->xmin == 0 && l->xmax == 0 && l->ymin == 0 && l->ymax == 0)) nlocks++;
+                // CameraLockArea.ValidateBounds (Start): unset limits become the defaults; a zone with all four at 0 is ignored.
+                // A zone's own limits frame the game's view: widened by the margins for the smaller 3DS view
+                if (l->xmin == 0 && l->xmax == 0 && l->ymin == 0 && l->ymax == 0) { ln = strtok_r(NULL, "\n", &sv); continue; }
+                // (LockToArea also takes a negative limit for the default: done here, before the widening can make one)
+                l->xmin = l->xmin < 0 ? HALF_X : l->xmin - MARGIN_X; l->xmax = l->xmax < 0 ? xLimit : l->xmax + MARGIN_X;
+                l->ymin = l->ymin < 0 ? HALF_Y : l->ymin - MARGIN_Y; l->ymax = l->ymax < 0 ? yLimit : l->ymax + MARGIN_Y;
+                nlocks++;
             }
             ln = strtok_r(NULL, "\n", &sv);
         }
@@ -128,10 +139,7 @@ static void lock_to_area(int i) {
     Lock *l = &locks[i];
     if (curLock >= 0 && locks[curLock].maxPri && !l->maxPri) return;
     curLock = i; mode = CM_LOCKED;
-    xLockMin = l->xmin < 0 ? HALF_X : l->xmin;
-    xLockMax = l->xmax < 0 ? xLimit : l->xmax;
-    yLockMin = l->ymin < 0 ? HALF_Y : l->ymin;
-    yLockMax = l->ymax < 0 ? yLimit : l->ymax;
+    xLockMin = l->xmin; xLockMax = l->xmax; yLockMin = l->ymin; yLockMax = l->ymax;     // (defaults filled in by cam_load)
     if (startLockedTimer > 0) {
         tX = clampf(HX, xLockMin, xLockMax); tY = clampf(HY, yLockMin, yLockMax);
         target_enter_lock_instant(xLockMin, xLockMax, yLockMin, yLockMax);
@@ -278,6 +286,9 @@ void cam_update(float dt) {
     update_zones(x0, y0, x1, y1);
     target_update(dt);
     controller_late(dt);
+#ifdef __HOST__
+    { static int tr = -1, n; if (tr < 0) tr = getenv("HK_CAMTRACE") != NULL; if (tr && ++n % 30 == 0) fprintf(stderr, "[cam] x=%.2f y=%.2f\n", camX, camY); }
+#endif
 }
 
 void cam_freeze(bool frozen) { mode = frozen ? CM_FROZEN : (curLock >= 0 ? CM_LOCKED : CM_FOLLOWING); }

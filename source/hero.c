@@ -887,11 +887,14 @@ static void hero_update_(float dt, const HeroInput *in) {
         if (C->shroomBouncing && P.vy <= 0) C->shroomBouncing = false;
         if (P.state == AS_IDLE) {
             if (!P.controlRelinquished) {
-                if (in->upH) {
+                // (the C-stick looks without the hold the Circle Pad and +Control Pad need)
+                if (in->upH || in->lookUpH) {
+                    if (in->lookUpH && !in->upH && P.lookDelayTimer < LOOK_DELAY) P.lookDelayTimer = LOOK_DELAY;
                     C->lookingDown = false; C->lookingDownAnim = false;
                     if (P.lookDelayTimer >= LOOK_DELAY) C->lookingUp = true; else P.lookDelayTimer += dt;
                     C->lookingUpAnim = P.lookDelayTimer >= LOOK_ANIM_DELAY;
-                } else if (in->downH) {
+                } else if (in->downH || in->lookDownH) {
+                    if (in->lookDownH && !in->downH && P.lookDelayTimer < LOOK_DELAY) P.lookDelayTimer = LOOK_DELAY;
                     C->lookingUp = false; C->lookingUpAnim = false;
                     if (P.lookDelayTimer >= LOOK_DELAY) C->lookingDown = true; else P.lookDelayTimer += dt;
                     C->lookingDownAnim = P.lookDelayTimer >= LOOK_ANIM_DELAY;

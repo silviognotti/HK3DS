@@ -1148,8 +1148,10 @@ static bool has_zl_zr(void) {
 }
 static void map_game_input(u32 down, u32 held, circlePosition cp) {
     GameInput p = gin, g; memset(&g, 0, sizeof g);
-    g.upH = (held & KEY_DUP) || cp.dy > 70; g.downH = (held & KEY_DDOWN) || cp.dy < -70;
-    g.leftH = (held & KEY_DLEFT) || cp.dx < -70; g.rightH = (held & KEY_DRIGHT) || cp.dx > 70;
+    // the Circle Pad counts as pressed past 70 and as let go under 50: held near a single line, a small wobble turned
+    // into a string of presses and releases (issue #26: up and down at benches felt unreliable)
+    g.upH = (held & KEY_DUP) || cp.dy > (p.upH ? 50 : 70); g.downH = (held & KEY_DDOWN) || cp.dy < -(p.downH ? 50 : 70);
+    g.leftH = (held & KEY_DLEFT) || cp.dx < -(p.leftH ? 50 : 70); g.rightH = (held & KEY_DRIGHT) || cp.dx > (p.rightH ? 50 : 70);
     g.upP = g.upH && !p.upH; g.downP = g.downH && !p.downH; g.leftP = g.leftH && !p.leftH; g.rightP = g.rightH && !p.rightH;
     g.jumpP = down & KEY_B; g.jumpH = held & KEY_B;
     g.attackP = down & KEY_Y; g.attackH = held & KEY_Y;
@@ -1182,8 +1184,11 @@ static HeroInput map_input(u32 down, u32 held, u32 up, circlePosition cp) {
     in.downP = (down & KEY_DDOWN) != 0;
     in.jumpP = down & KEY_B; in.jumpH = held & KEY_B; in.jumpR = up & KEY_B;
     in.atkP = down & KEY_Y; in.atkH = held & KEY_Y;
-    in.dashP = down & (KEY_R | KEY_ZR); in.dashH = held & (KEY_R | KEY_ZR);
+    // R dashes. ZR is Quick Cast (map_game_input), but it dashed as well: a press dashed when a dash was possible (the
+    // spell then refused) and cast when it wasn't, so the same button did either (issue #26)
+    in.dashP = down & KEY_R; in.dashH = held & KEY_R;
     in.focusH = held & KEY_A;
+    in.lookUpH = held & KEY_CSTICK_UP; in.lookDownH = held & KEY_CSTICK_DOWN;
     return in;
 }
 

@@ -52,13 +52,13 @@ int host_mkdir(const char *p, int mode) {
 static u32 parse_keys(const char *s) {
     u32 k = 0;
     if (strstr(s, "A")) { if (strstr(s, "A")) k |= KEY_A; }
-    const char *names[] = { "B", "Y", "X", "R", "L", "START", "UP", "DOWN", "LEFT", "RIGHT", "SELECT", "ZL", "ZR" };
-    u32 vals[] = { KEY_B, KEY_Y, KEY_X, KEY_R, KEY_L, KEY_START, KEY_DUP, KEY_DDOWN, KEY_DLEFT, KEY_DRIGHT, KEY_SELECT, KEY_ZL, KEY_ZR };
+    const char *names[] = { "B", "Y", "X", "R", "L", "START", "UP", "DOWN", "LEFT", "RIGHT", "SELECT", "ZL", "ZR", "CUP", "CDOWN" };
+    u32 vals[] = { KEY_B, KEY_Y, KEY_X, KEY_R, KEY_L, KEY_START, KEY_DUP, KEY_DDOWN, KEY_DLEFT, KEY_DRIGHT, KEY_SELECT, KEY_ZL, KEY_ZR, KEY_CSTICK_UP, KEY_CSTICK_DOWN };
     k = 0;
     char tmp[128]; strncpy(tmp, s, 127); tmp[127] = 0;
     char *sv2; for (char *t = strtok_r(tmp, "+", &sv2); t; t = strtok_r(NULL, "+", &sv2)) {
         if (!strcmp(t, "A")) k |= KEY_A;
-        for (int i = 0; i < 13; i++) if (!strcmp(t, names[i])) k |= vals[i];
+        for (int i = 0; i < 15; i++) if (!strcmp(t, names[i])) k |= vals[i];
     }
     return k;
 }

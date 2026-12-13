@@ -748,12 +748,18 @@ static void tween_step(Fsm *f, FsmAct *a, float dt, bool scale) {
     if (a->b1) e = 1 - e;
     if (scale) { o->sx = a->f[0] * (1 + (a->f[2] - 1) * e); o->sy = a->f[1] * (1 + (a->f[3] - 1) * e); }
     else {
+        // iTween's MoveBy translates by how much the eased offset grew since the last frame, on top of whatever else
+        // moves the object. Set outright from the start position, it undid the object's own velocity: the Vengefly
+        // King's swoop (20 units a second sideways, eased down and back up by MoveBy) only dropped and rose in place
+        // (issue #27)
         float dx = a->f[2] * e, dy = a->f[3] * e;
         if (PI("space", 0) == 1) { float rx, ry; world_rot_dir(o, dx, dy, &rx, &ry); dx = rx; dy = ry; }
-        uo_set_world_pos(o, a->f[0] + dx, a->f[1] + dy);
+        uo_set_world_pos(o, uo_wx(o) + dx - a->f[4], uo_wy(o) + dy - a->f[5]);
+        a->f[4] = dx; a->f[5] = dy;
     }
     if (loop != 0 && t >= 1 && a->b1 == false && loop == 1) {   // restart from the start position
-        if (!scale) uo_set_world_pos(o, a->f[0], a->f[1]); else { o->sx = a->f[0]; o->sy = a->f[1]; }
+        if (!scale) { uo_set_world_pos(o, uo_wx(o) - a->f[4], uo_wy(o) - a->f[5]); a->f[4] = a->f[5] = 0; }
+        else { o->sx = a->f[0]; o->sy = a->f[1]; }
     }
     if (done) { FIN(); ev(f, EV("finishEvent")); }
 }
@@ -1489,7 +1495,7 @@ void act_enter(Fsm *f, FsmAct *a) {
     case A_iTweenMoveBy: case A_iTweenScaleBy: {
         o = GO("gameObject"); if (!o) { FIN(); break; }
         float vx = 0, vy = 0, vz = 0; pvec(f, a, "vector", &vx, &vy, &vz);
-        if (a->type == A_iTweenMoveBy) { a->f[0] = uo_wx(o); a->f[1] = uo_wy(o); a->f[2] = vx; a->f[3] = vy; }
+        if (a->type == A_iTweenMoveBy) { a->f[0] = uo_wx(o); a->f[1] = uo_wy(o); a->f[2] = vx; a->f[3] = vy; a->f[4] = a->f[5] = 0; }
         else { a->f[0] = o->sx; a->f[1] = o->sy; a->f[2] = vx; a->f[3] = vy; }
         a->t0 = -(NONE("delay") ? 0 : PF("delay", 0)); a->b1 = false;
         break; }

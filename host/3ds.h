@@ -16,6 +16,7 @@ enum {
     KEY_A = 1 << 0, KEY_B = 1 << 1, KEY_SELECT = 1 << 2, KEY_START = 1 << 3, KEY_DRIGHT = 1 << 4, KEY_DLEFT = 1 << 5,
     KEY_DUP = 1 << 6, KEY_DDOWN = 1 << 7, KEY_R = 1 << 8, KEY_L = 1 << 9, KEY_X = 1 << 10, KEY_Y = 1 << 11,
     KEY_ZL = 1 << 14, KEY_ZR = 1 << 15,
+    KEY_CSTICK_RIGHT = 1 << 24, KEY_CSTICK_LEFT = 1 << 25, KEY_CSTICK_UP = 1 << 26, KEY_CSTICK_DOWN = 1 << 27,
 };
 typedef struct { s16 dx, dy; } circlePosition;
 typedef enum { GFX_TOP = 0, GFX_BOTTOM = 1 } gfxScreen_t;

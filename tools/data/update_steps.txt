@@ -17,3 +17,4 @@
 1.2.0   tables text              | hd_text
 1.2.1   -                        | -
 1.2.2   layers                   | hd_layers
+1.2.3   -                        | -

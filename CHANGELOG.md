@@ -35,6 +35,26 @@ Everything in those rooms runs the game's own scripts (PlayMaker state machines 
 - **Music**: each room's music and ambience follow the game's music cues and music regions.
 - Glow and light sprites are drawn with additive blending, like in the game.
 
+## v1.2.3: the camera reaches the room's edges, the Vengefly King swoops, New 3DS controls
+- **Walls and doors at a room's edge are on screen** (issue #25). The 3DS shows 25 x 15 units of the 29.2 x 16.6 the
+  game shows, but the camera kept the game's limits (14.6 units in from each side, 8.3 from the top and bottom, and each
+  camera zone's own), so at an edge it stopped 2.1 units short of what the game frames: the wall there was cut off,
+  and a doorway could look like an invisible wall. The limits are now widened by the difference, so the 3DS view
+  reaches every edge the game's view reaches and never shows past it. Fixed camera zones (boss arenas) now follow the
+  Knight by up to 2.1 units each way instead of cutting both sides.
+- **The Vengefly King swoops across his arena** (issue #27). His swoop sets him flying sideways at 20 units a second
+  while a tween (iTween MoveBy) eases him down and back up. iTween moves by how much the eased offset grew since the
+  last frame, on top of other movement; the port set the position outright from where the tween started, which undid
+  the sideways flight, so he only dropped and rose in place. Every MoveBy tween now adds on like the game's.
+- **New 3DS controls** (issue #26):
+  - ZR was both Quick Cast and a second dash button: a press dashed when a dash was possible (and the spell was then
+    refused) and cast when it wasn't, so the same button did either. ZR is now only Quick Cast; R dashes.
+  - The C-stick looks up and down at once, without the hold the Circle Pad and +Control Pad need.
+  - The Circle Pad's directions count as pressed past 70 and as let go under 50 (was one line at 70), so a stick held
+    near the line no longer flickers into extra presses.
+  - Focus and casting share A as in the game: a tap casts, holding for a quarter of a second focuses, and letting go
+    after the focus has started cancels it without casting.
+
 ## v1.2.2: acid and water surfaces, the Knight's light, and broken pieces that come to rest
 - **Acid lakes and pools have their surface again, and the tall columns of light over them are gone** (issue #24).
   The surface line and the glow of every acid and water pool sit under two transforms turned in 3D (a half turn about

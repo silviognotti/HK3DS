@@ -69,9 +69,10 @@ run kill "Tutorial_01 118 11" "1500:" HK_GOD=1 HK_AUTOFIGHT=1 HK_OBJDUMP=1300
 check "Crawler killed" 'grep -q "Crawler 1 dmg=.* hp=-" $W/kill/log'
 check "no blood left after the fight" '! grep "^\[dump f1300\]" $W/kill/log | grep -q "Spatter Orange"'
 
-# camera: walking from the chest toward the hole keeps the chest room's camera zone (polygon zones next to it)
+# camera: walking from the chest toward the hole keeps the chest room's camera zone (polygon zones next to it; its
+# x limit is 172.4 for the game's view, 170.3 for the 3DS's smaller one)
 run cam "Tutorial_01 177 18" "250:;70:LEFT;200:" HK_TRACE=1
-check "camera stays in the chest room's zone" '[ "$(grep "^t=" $W/cam/log | tail -1 | sed "s/.*cam=(\([0-9.]*\),.*/\1/" | cut -d. -f1)" -ge 172 ]'
+check "camera stays in the chest room's zone" '[ "$(grep "^t=" $W/cam/log | tail -1 | sed "s/.*cam=(\([0-9.]*\),.*/\1/" | cut -d. -f1)" -ge 170 ]'
 
 # New Game: the opening fall lands on the floor (the landing animation and sound play at the bottom, not mid-air)
 run intro "" "400:" HK_TRACE=1 HK_TRACEN=1
@@ -265,6 +266,21 @@ import re, sys
 late = [l for l in open(sys.argv[1], errors="replace") if re.match(r"\[uo (3[5-9]\d|4\d\d)\] .* act=1 contacts=1", l)]
 sys.exit(0 if late and all(" v=(0.00,0.00)" in l for l in late) else 1)
 PY'
+# the Vengefly King's swoop crosses the arena (iTweenMoveBy eases him down and up while his own velocity carries him
+# sideways; set outright, the tween undid that and he only dropped and rose in place)
+run swoop "Fungus1_20_v02 44 12" "1500:" HK_GOD=1 HK_SENDEV="60:Giant Buzzer:TAKE DAMAGE" HK_UOTRACE="Giant Buzzer"
+check "the Vengefly King's swoop crosses the arena" 'python3 - "$W/swoop/log" <<"PY"
+import re, sys
+lines = open(sys.argv[1], errors="replace").read().splitlines()
+start = next((i for i, l in enumerate(lines) if re.search(r"Big Buzzer: Swoop Direction -> Swoop [LR]", l)), None)
+if start is None: sys.exit(1)
+f0 = int(re.match(r"\[fsm (\d+)\]", lines[start]).group(1))
+xs = [float(m.group(2)) for l in lines for m in [re.match(r"\[uo (\d+)\] Giant Buzzer pos=\(([-\d.]+),", l)] if m and f0 <= int(m.group(1)) <= f0 + 50]
+sys.exit(0 if xs and max(xs) - min(xs) > 12 else 1)
+PY'
+# the camera reaches a room's edge: the 3DS view is smaller than the game's, so its centre may come 2.1 units nearer
+run roomedge "Fungus1_31 2.5 70" "120:" HK_GOD=1 HK_CAMTRACE=1
+check "the camera shows the wall at a room's edge" 'tail -n 2 <(grep "^\[cam\]" $W/roomedge/log) | grep -q "x=12.50"'
 # French and Russian (Latin-1, and Windows-1251 with the Cyrillic fonts, tools/text_sheets.py): the same pickup
 run charmname_fr "Crossroads_ShamanTemple 37.81 21.12" "120:;1:UP;10:;1:UP;200:;1:A;120:;1:A;120:" HK_GOD=1 HK_TEXTTRACE=1 HK_PD="hasCharm" HK_LANG=2
 check "in French the pickup message reads Capturame (Latin-1)" 'grep -aq "^\[text [0-9]*\] Text: Captur$(printf "\xe2")me" $W/charmname_fr/log'
@@ -313,8 +329,9 @@ check "Hollow Knight is beaten and focusing on him ends the game" 'grep -q "Boss
 
 # the Radiance (dream): the challenge prompt starts the fight, her phases run to the climb, and the final nail hit gives
 # the "Dream No More" ending (the bot can't climb: it is put on the arena's upper floor and next to her for the last hit;
-# her hurtbox is a hexagon, not its bounding box: he is put under its bottom point, where an up-slash reaches it)
-run radiance "Dream_Final_Boss:door1 60.4 33.2" "200:;6:UP;16000:" HK_PDSTR="dreamReturnScene=Room_Final_Boss_Core" HK_TPSTATE="Abyss Up=60.4,34.5;Ascend Cast=71.6,140.0" HK_GOD=1 HK_AUTOFIGHT=1 HK_AUTOFIGHT_AFTER=1500 HK_HITALL="21:20" HK_PDTRACE=1
+# her hurtbox is a hexagon, not its bounding box: he is put under its bottom point, where an up-slash reaches it; at the
+# height of his jump, so the hit doesn't hang on the bot jumping in the few frames before he falls past the platforms)
+run radiance "Dream_Final_Boss:door1 60.4 33.2" "200:;6:UP;16000:" HK_PDSTR="dreamReturnScene=Room_Final_Boss_Core" HK_TPSTATE="Abyss Up=60.4,34.5;Ascend Cast=71.6,142.4" HK_GOD=1 HK_AUTOFIGHT=1 HK_AUTOFIGHT_AFTER=1500 HK_HITALL="21:20" HK_PDTRACE=1
 check "Radiance fight runs from the challenge to the final hit" 'grep -q "Boss Control/Control: Knight Ready -> Battle Start" $W/radiance/log && grep -q "Radiance/Control: Ascend Cast -> Final Impact" $W/radiance/log'
 check "beating the Radiance gives the Dream No More ending" 'grep -q "\[pd\] completedEndingC = 1" $W/radiance/log'
 
