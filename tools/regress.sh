@@ -42,6 +42,11 @@ rm -rf "$W/tk"
 
 run well "Town 185 4" "600:"
 check "Dirtmouth well drops into the Crossroads" 'grep -q "enter_room(Crossroads_01, top1)" $W/well/log'
+# room changes (issue #21): the load starts only once the screen is wholly black (two black frames drawn), and the new
+# room stays black until it has settled, then fades in
+run fadein "Town 185 4" "600:" HK_FADETRACE=1
+check "a room loads only after black frames are on screen" 'grep -B1 "^enter_room(Crossroads_01" $W/fadein/log | head -1 | grep -q "fade=1.000 .*black=2"'
+check "the new room stays black until it settles" 'awk "/^enter_room\\(Crossroads_01/{g=1; next} g && /^\\[fade/{print; exit}" $W/fadein/log | grep -q "fade=1.000 target=1 .*settling=1"'
 
 run kp_exit "Tutorial_01 189 66" "300:;4:RIGHT;10:;1:Y;25:;1:Y;25:;1:Y;25:;1:Y;25:;1:Y;25:;1:Y;25:;1:Y;25:;1:Y;25:;1:Y;25:;1:Y;25:;1:Y;25:;1:Y;25:;1:Y;25:;1:Y;25:;1:Y;25:;1:Y;25:;1:Y;25:;1:Y;25:;1:Y;25:;1:Y;25:;1:Y;25:;1:Y;25:;1:Y;25:;1:Y;25:;80:RIGHT;400:"
 check "King's Pass great door breaks into Dirtmouth" 'grep -q "enter_room(Town" $W/kp_exit/log'

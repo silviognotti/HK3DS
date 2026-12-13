@@ -117,6 +117,12 @@ static int focusSfx = -1;        // the looping focus charge sound, stopped when
 static bool g_noFront;           // host camera tour: draw without the foreground layers
 static void snap_camera(void);
 static float fade = 1, fadeTarget = 0;
+// Room changes (issue #21): fade out; the load waits until a wholly black frame is on both screens (it started in the
+// update that reached black, so the last frame shown while loading was the fade's dimmed one); after the load the
+// screen stays black while the new room settles (the first frames unpack its tiles and start its objects, slower than
+// the rest), and the fade in starts once frames come at their usual pace with every tile on screen drawn.
+static int blackFrames;                 // updates since the fade out reached black
+static bool settling; static int settleFrames, settleCalm;
 static char pendingRoom[32], pendingGate[32];
 static bool transitioning;
 static float areaTitleT = 0; static char areaTitle[32];
@@ -740,7 +746,7 @@ void game_new(void) {
     reset_player(); pd_reset();
     hasBench = false; fkDefeated = false; hasShade = false; playTime = 0;
     nvisited = 0;
-    fade = 1; fadeTarget = 0; paused = false; transitioning = false;
+    fade = 1; fadeTarget = 1; settling = true; settleFrames = settleCalm = 0; paused = false; transitioning = false;   // (black until the first room settles)
     {   // a test start (test_start.txt, below) goes straight to its room rather than loading King's Pass first
         char first[32] = "Tutorial_01"; FILE *tf = fopen("sdmc:/3ds/hk3ds/test_start.txt", "rb");
         if (tf) { char rm[32]; if (fscanf(tf, "%31s", rm) == 1 && rm[0] != '-') snprintf(first, sizeof first, "%s", rm); fclose(tf); }
@@ -750,6 +756,7 @@ void game_new(void) {
 #ifdef __HOST__
     if (getenv("HK_GEO")) P.geo = atoi(getenv("HK_GEO"));
     if (getenv("HK_SOUL")) P.soul = atoi(getenv("HK_SOUL"));
+    if (getenv("HK_HEALTH")) P.health = atoi(getenv("HK_HEALTH"));      // (a focus test needs a mask to heal)
     if (getenv("HK_PD")) {     // "boolName,intName=3,..." test PlayerData
         char t[512]; snprintf(t, sizeof t, "%s", getenv("HK_PD"));
         for (char *sv, *x = strtok_r(t, ",", &sv); x; x = strtok_r(NULL, ",", &sv)) { char *eq = strchr(x, '='); if (eq) { *eq = 0; pd_set_int(x, atoi(eq + 1)); } else pd_set_bool(x, true); }
@@ -853,7 +860,7 @@ bool game_continue(void) {
         }
     }
     game_charm_update(); game_max_health();
-    fade = 1; fadeTarget = 0; paused = false; transitioning = false;
+    fade = 1; fadeTarget = 1; settling = true; settleFrames = settleCalm = 0; paused = false; transitioning = false;   // (black until the first room settles)
     char r2[32]; strncpy(r2, room, 31); r2[31] = 0;
     if (hasBench) { strcpy(r2, benchRoom); gate[0] = 0; }
     enter_room(r2, gate);
@@ -1023,7 +1030,7 @@ void game_begin_transition(const char *scene, const char *gate) {
     transitioning = true; fadeTarget = 1;
     snprintf(pendingRoom, sizeof pendingRoom, "%s", scene); snprintf(pendingGate, sizeof pendingGate, "%s", gate ? gate : "");
 }
-void game_camera_fade(bool out, bool instant) { fadeTarget = out ? 1 : 0; if (instant) fade = fadeTarget; }
+void game_camera_fade(bool out, bool instant) { settling = false; fadeTarget = out ? 1 : 0; if (instant) fade = fadeTarget; }   // (the room's own fade: its call)
 bool game_is_paused(void) { return paused; }
 bool game_leaving_room(void) { return transitioning; }     // an exit fired: the fade out to the next room is running
 void game_freeze(float t) { freezeT = t; }
@@ -1835,7 +1842,12 @@ int game_update(float dt, u32 down, u32 held, u32 up, circlePosition cp) {
     // fade / transitions
     if (fade < fadeTarget) { fade += dt * 3.5f; if (fade > fadeTarget) fade = fadeTarget; }
     if (fade > fadeTarget) { fade -= dt * 2.0f; if (fade < fadeTarget) fade = fadeTarget; }
-    if (transitioning && fade >= 1) {
+#ifdef __HOST__
+    if (getenv("HK_FADETRACE") && (transitioning || settling)) { extern long host_frame(void); fprintf(stderr, "[fade %ld] fade=%.3f target=%.0f trans=%d black=%d settling=%d calm=%d miss=%d\n", host_frame(), fade, fadeTarget, transitioning, blackFrames, settling, settleCalm, room_tiles_missing()); }
+#endif
+    if (!transitioning) blackFrames = 0;
+    if (transitioning && fade >= 1 && ++blackFrames >= 3) {
+        blackFrames = 0;
         char r[32], g[32]; strcpy(r, pendingRoom); strcpy(g, pendingGate);
         bool wasDead = P.dead;
         if (P.dead) {
@@ -1847,7 +1859,12 @@ int game_update(float dt, u32 down, u32 held, u32 up, circlePosition cp) {
         enter_room(r, g);
         if (wasDead && loadAtBench && !strcmp(R.id, benchRoom)) sit_at_bench();
         loadAtBench = false;
-        transitioning = false; fadeTarget = 0;
+        transitioning = false; fadeTarget = 1; fade = 1; settling = true; settleFrames = settleCalm = 0;
+    } else if (settling) {
+        // calm: a frame that wasn't a long one (dt is capped at 50 ms: the load's, and the first frames unpacking the
+        // room's art, hit the cap) with no tile on screen missing; two in a row, or at most 40 frames, then the fade in
+        settleCalm = dt < 0.049f && room_tiles_missing() == 0 ? settleCalm + 1 : 0;
+        if (++settleFrames >= 40 || settleCalm >= 2) { settling = false; fadeTarget = 0; }
     }
     if (shakeT > 0) shakeT -= dt;
     if (msgT > 0) msgT -= dt;
@@ -2066,6 +2083,18 @@ static void debug_draw_boxes(void) {
 // (tools/build_herolight.py: romfs/gfx/herolight.a8, romfs/text/herolight.txt)
 static C3D_Tex hlTex; static Tex3DS_SubTexture hlSub; static C2D_Image hlImg; static int hlState;   // 0 untried, 1 ok, -1 missing
 static float hlW = 17.5f, hlH = 15.5f, hlOx = 0, hlOy = -0.6f, hlCol[4] = { 1, 1, 1, 0.6f }; static char hlRoom[40];
+static const u8 *hlLin;      // the light's falloff, for game_herolight_at
+// How much of the Knight's light falls on a point (0..1): his HeroLight sprite sits just behind him (z +0.031), so in
+// the game it lights what's behind it, the statues, poles and mushrooms just behind his plane among them. Those are
+// drawn after the light here (in among the gameplay plane's art, which has to cover the light): uo.c tints them by
+// this instead. Unlit, the Crossroads statues behind him stood out dark and solid, as if in the foreground (issue #22).
+float game_herolight_at(float wx, float wy) {
+    if (!hlLin || P.dead || !roomLoaded) return 0;
+    float u = (wx - (KX + hlOx)) / hlW + 0.5f, v = 0.5f - (wy - (KY + hlOy)) / hlH;
+    if (u <= 0 || u >= 1 || v <= 0 || v >= 1) return 0;
+    float l = hlCol[0] > hlCol[1] ? hlCol[0] : hlCol[1]; if (hlCol[2] > l) l = hlCol[2]; if (l > 1) l = 1;
+    return hlLin[(int)(v * 128) * 128 + (int)(u * 128)] / 255.0f * hlCol[3] * l;
+}
 static void herolight_room(const char *room) {
     if (!strcmp(hlRoom, room)) return;
     snprintf(hlRoom, sizeof hlRoom, "%s", room);
@@ -2091,6 +2120,12 @@ static void herolight_draw(void) {
             C3D_TexSetFilter(&hlTex, GPU_LINEAR, GPU_LINEAR); C3D_TexSetWrap(&hlTex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
             hlSub = (Tex3DS_SubTexture){ 128, 128, 0.0f, 1.0f, 1.0f, 0.0f }; hlImg.tex = &hlTex; hlImg.subtex = &hlSub;
             hlState = 1;
+            static u8 lin[128 * 128];       // the falloff in plain rows (the file is in the GPU's 8x8 Morton tiles)
+            for (int y = 0; y < 128; y++) for (int x = 0; x < 128; x++) {
+                int m = (x & 1) | ((y & 1) << 1) | ((x & 2) << 1) | ((y & 2) << 2) | ((x & 4) << 2) | ((y & 4) << 3);
+                lin[y * 128 + x] = ((const u8 *)buf)[((y >> 3) * 16 + (x >> 3)) * 64 + m];
+            }
+            hlLin = lin;
         }
         free(buf);
     }
@@ -2546,7 +2581,7 @@ void game_camtour_main(void) {
             if (mx > 0 && nc > mx) { for (int k = 0; k < mx; k++) { int s = (int)((k + 0.5f) * nc / mx); cand[k][0] = cand[s][0]; cand[k][1] = cand[s][1]; } nc = mx; } }
         for (int k = 0; k < nc; k++) {
             test_place(cand[k][0], cand[k][1]);
-            P.c.transitioning = false; fade = 0; fadeTarget = 0; transitioning = false;
+            P.c.transitioning = false; fade = 0; fadeTarget = 0; transitioning = false; settling = false;
             circlePosition cp = { 0, 0 };
             for (int f = 0; f < 45; f++) game_update(1.0f / 60, 0, 0, 0, cp);
             if (P.dead || transitioning) continue;

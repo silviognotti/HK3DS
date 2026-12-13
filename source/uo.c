@@ -1769,6 +1769,9 @@ static void draw_tmp(UObj *o, float x, float y, float pxPerUnit) {
     }
 }
 static void draw_obj_(UObj *o, float x, float y, float k);
+static float drawLight;      // the Knight's light on the object being drawn (draw_obj): added in a second, additive pass
+static bool lightPass;       // drawing that pass: the sprite's shape in white at drawLight, added
+static float obj_z(UObj *o);
 static void draw_obj(UObj *o, float x, float y, float k) {
 #ifdef __HOST__
     { static const char *hide = (const char *)1; if (hide == (const char *)1) hide = getenv("HK_HIDEOBJ");   // "name|name": don't draw these
@@ -1778,8 +1781,18 @@ static void draw_obj(UObj *o, float x, float y, float k) {
       if (dl && strstr(o->name, dl)) { float z = 0; for (UObj *q = o; q; q = q->parent) z += q->lz;
         fprintf(stderr, "[draw f%d] %s at (%.0f,%.0f) w=(%.2f,%.2f) hero=(%.2f,%.2f) z=%.3f sc=(%.2f,%.2f) sr=%d a=%.2f add=%d\n", uo_frame, o->name, x, y, uo_wx(o), uo_wy(o), uo_hero_x(), uo_hero_y(), z, o->wsx, o->wsy, o->sr.has && o->sr.en, o->sr.a * o->tintA, o->additive); } }
 #endif
+    // Objects just behind the Knight's light (z +0.035 to +0.8; further back they're drawn before it and it lies over
+    // them) are lit by it as in the game: the light that falls on their middle, added over their pixels
+    drawLight = 0;
+    if (!o->additive && !o->hud && o->bank != 1) {
+        float z = obj_z(o);
+        if (z > 0.035f && z < 0.8f) { extern float game_herolight_at(float, float); uo_world(o); drawLight = game_herolight_at(o->wx, o->wy); }
+    }
     if (o->additive) { gfx_additive(true); draw_obj_(o, x, y, k); gfx_additive(false); }
     else draw_obj_(o, x, y, k);
+    if (drawLight > 0.02f && o->flash <= 0) {      // the light added over the object's own pixels, as the game's sprite adds it
+        lightPass = true; gfx_additive(true); draw_obj_(o, x, y, k); gfx_additive(false); lightPass = false;
+    }
 }
 bool game_geo_frame(const char *clip, int fr, const SpriteSet **set, int *frame);
 // Shiny pickups (charms, the City Crest, keys...) at 16 pixels a unit are a few pixels across on the standard build's screen:
@@ -1812,7 +1825,8 @@ static void draw_obj_(UObj *o, float x, float y, float k) {      // k: screen sc
         float r = o->tintR, g = o->tintG, b = o->tintB, al = o->tintA;
         if (o->sr.has) { r *= o->sr.r; g *= o->sr.g; b *= o->sr.b; al *= o->sr.a; }
         if (o->sr.lit && !o->hud) { r *= uo_ambient[0]; g *= uo_ambient[1]; b *= uo_ambient[2]; }
-        spr_draw_col(ss, gf, x, y, scx, scy, o->wrz, r, g, b, al, o->flash > 0 ? 0.75f : 0);
+        if (lightPass) spr_draw_col(ss, gf, x, y, scx, scy, o->wrz, 1, 1, 1, al * drawLight, 1);
+        else spr_draw_col(ss, gf, x, y, scx, scy, o->wrz, r, g, b, al, o->flash > 0 ? 0.75f : 0);
     } else if (o->sr.has && o->sr.en && o->sr.frame >= 0 && !o->sr.cutout) {
         const SpriteSet *ss = o->sr.set == 1 ? game_icons() : SETOF(o);
         if (!ss) return;
@@ -1820,9 +1834,10 @@ static void draw_obj_(UObj *o, float x, float y, float k) {      // k: screen sc
         if (o->overlay) a *= 0.35f;
         float r = o->sr.r * o->tintR, g = o->sr.g * o->tintG, b = o->sr.b * o->tintB;
         if (o->sr.lit && !o->hud) { r *= uo_ambient[0]; g *= uo_ambient[1]; b *= uo_ambient[2]; }
-        if (a > 0.01f) spr_draw_col(ss, o->sr.frame, x, y, o->sr.fx ? -scx : scx, o->sr.fy ? -scy : scy, o->wrz, r, g, b, a, o->flash > 0 ? 0.75f : 0);
+        if (a > 0.01f && lightPass) spr_draw_col(ss, o->sr.frame, x, y, o->sr.fx ? -scx : scx, o->sr.fy ? -scy : scy, o->wrz, 1, 1, 1, a * drawLight, 1);
+        else if (a > 0.01f) spr_draw_col(ss, o->sr.frame, x, y, o->sr.fx ? -scx : scx, o->sr.fy ? -scy : scy, o->wrz, r, g, b, a, o->flash > 0 ? 0.75f : 0);
     }
-    if (o->tmp.has && o->tmp.en && o->tmp.text) draw_tmp(o, x, y, 16 * k);
+    if (o->tmp.has && o->tmp.en && o->tmp.text && !lightPass) draw_tmp(o, x, y, 16 * k);
 }
 
 // world z of an object (Unity: larger z is further away); parallax factor of the perspective camera at CAM_D
@@ -1857,10 +1872,16 @@ static int draw_pass(UObj *o) {
     else if (o->bank == 1 && !strncmp(o->name, "white_light_donut", 17)) o->pass = 4;
     else if (o->bank == 1 && (!strcmp(o->name, "Vignette") || !strcmp(o->name, "Darkness FG") ||
                                (!strncmp(o->name, "black_solid", 11) && !strcmp(pn, "Darkness Border")))) o->pass = 3;
+    // The Knight's effects in that same top sorting layer go over the foreground too: the focus heal's burst (it
+    // lights the whole screen; the foreground silhouettes stayed dark, issue #22), the hit crack, Super Dash's flashes
+    // and glows, the Blessing ghost
+    else if (o->bank == 1 && (!strcmp(o->name, "Heal Anim") || !strcmp(o->name, "Hit Crack") || !strcmp(o->name, "SD Bling") ||
+                               !strcmp(o->name, "SD Burst") || !strcmp(o->name, "SD Charge Glow") || !strcmp(o->name, "SD Burst Glow") ||
+                               !strcmp(o->name, "SD Sharp Flash") || !strcmp(o->name, "Blessing_Ghost"))) o->pass = 3;
     else o->pass = 1;
     return o->pass;
 }
-static UObj *lastO[16]; static float lastZ[16]; static int lastN;
+static UObj *lastO[32]; static float lastZ[32]; static int lastN;
 static void build_draw_list(void) {
     static UObj *tmpO[UO_MAX_OBJS]; static float tmpZ[UO_MAX_OBJS]; int n = 0;
     lastN = 0;
@@ -1869,7 +1890,7 @@ static void build_draw_list(void) {
         if (o->hud || !drawable(o)) continue;
         int ps = draw_pass(o);
         if (ps == 4) continue;
-        if (ps == 3) { if (lastN < 16) { lastZ[lastN] = obj_z(o); lastO[lastN++] = o; } continue; }
+        if (ps == 3) { if (lastN < 32) { lastZ[lastN] = obj_z(o); lastO[lastN++] = o; } continue; }
         tmpZ[n] = ps == 2 ? 0.0f : obj_z(o); tmpO[n] = o; n++;
     }
     for (int i = 0; i < n; i++) { dIdx[i] = i; dZ[i] = tmpZ[i]; }

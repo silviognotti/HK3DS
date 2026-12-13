@@ -61,5 +61,6 @@ void room_draw_layers(Room *r, float camx, float camy, bool front);
 void room_draw_over(Room *r, float camx, float camy);
 extern void (*room_plane_hook)(void);   // the 'over' layers (higher sorting layer), after the foreground
 void room_tilecache_reset(void);
+int room_tiles_missing(void);     // on-screen tiles the last frame couldn't draw yet (still unpacking)
 void room_tilecache_init(void);   // once at boot
 void room_load_entity_art(Room *r, bool images, bool enemies);

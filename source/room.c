@@ -37,6 +37,8 @@ static bool tileClassic;             // test runs (sdmc:/3ds/hk3ds/test_tiles_cl
 
 // per-room tile statistics for the SD log (written when the room is left): what a real console does with the art
 static char stRoom[32]; static int stFrames, stMissFrames, stMissWorst, stMissNow, stMain, stWorker; static u64 stMainTicks;
+static int stMissLast;     // the last whole frame's on-screen tiles not drawn yet (room_tiles_missing)
+int room_tiles_missing(void) { return stMissLast; }
 
 /* ------------- unpacking on another CPU core (HD build) ------------- */
 // The HD art needs twice the tiles of the standard art for a screen, and a real New 3DS unpacks them slower than the
@@ -733,7 +735,7 @@ void room_draw_layers(Room *r, float camx, float camy, bool front) {
         if (stFrames % 1200 == 0)     // a long stay in one room: the numbers so far every 20 s
             hk_log("tiles %s so far: %d frames, %d with tiles missing (worst %d), unpacked %d here (%.2f ms each) + %d by the worker", stRoom,
                    stFrames, stMissFrames, stMissWorst, stMain, stMain ? stMainTicks / 268111.856 / stMain : 0.0, stWorker);
-        stMissNow = 0; snprintf(stRoom, sizeof stRoom, "%s", r->id);
+        stMissLast = stMissNow; stMissNow = 0; snprintf(stRoom, sizeof stRoom, "%s", r->id);
         primeNow = primeNext; primeNext = false;
 #ifdef TW
         twFrame++;

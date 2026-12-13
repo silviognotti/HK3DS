@@ -35,6 +35,20 @@ Everything in those rooms runs the game's own scripts (PlayMaker state machines 
 - **Music**: each room's music and ambience follow the game's music cues and music regions.
 - Glow and light sprites are drawn with additive blending, like in the game.
 
+## v1.2.1: room changes fade properly, and the Knight's light and heal flash
+- **Room changes fade out and in properly** (issue #21). The next room started loading in the same frame the fade
+  reached black, so while it loaded the screen kept the fade's last, dimmed frame (a grey picture of the old room);
+  and the fade in started straight after, while the new room's first frames were still slow unpacking its art (a
+  stutter, then tiles filling in). Now the screen is wholly black before the load starts, and stays black after it
+  until the new room runs at its usual pace with everything on screen drawn (most rooms: a few frames; at most 40).
+- **The Knight's light lights what's just behind him** (issue #22). His HeroLight sits just behind him, so in the game
+  it brightens the statues, poles, mushrooms and other objects just behind his plane. Those objects are drawn after
+  the light here (among the scenery that has to cover it), so they stayed dark and solid, and looked as if they were
+  in front of everything. They now get the light that falls on them added over them, as the game's light adds it.
+- **The focus heal's burst lights the whole screen** (issue #22): the Knight's effects in the game's top sorting layer
+  (the heal burst, the hit crack, Super Dash's flashes and glows, the Blessing ghost) are drawn over the foreground
+  scenery too, as in the game; the foreground silhouettes stayed dark through the flash.
+
 ## v1.2.0: five more languages, and fixes
 - **French, German, Italian, Brazilian Portuguese and Russian**, besides English and Spanish: Options, on the title
   screen and in the pause menu (Left and Right go through them). All the game's text comes from its own translations;
