@@ -35,6 +35,14 @@ Everything in those rooms runs the game's own scripts (PlayMaker state machines 
 - **Music**: each room's music and ambience follow the game's music cues and music regions.
 - Glow and light sprites are drawn with additive blending, like in the game.
 
+## v1.2.2: broken pieces come to rest
+- **A broken object's pieces stop once they land.** When you break a pod, a torch, a pole or a pot, its pieces (and
+  rubble, bottle glass, the chunks some bosses shed) carry the game's "Geo Small" physics material, whose friction
+  stops them on the floor within a few frames. Here they had no friction, so a piece that landed while still moving
+  sideways kept sliding along the floor at the same speed without turning, as if it floated, until it reached an
+  edge and dropped (reported in the Ancestral Mound). They now slow down and settle where they land. Pushed rubble
+  stops after a short nudge as well, and geo slides to a stop instead of gliding off.
+
 ## v1.2.1: room changes fade properly, and the scenery's order and light around the Knight
 - **Room changes fade out and in properly** (issue #21). The next room started loading in the same frame the fade
   reached black, so while it loaded the screen kept the fade's last, dimmed frame (a grey picture of the old room);

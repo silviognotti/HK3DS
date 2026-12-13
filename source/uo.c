@@ -1377,11 +1377,23 @@ static bool child_body_aabb(UObj *o, float *x0, float *y0, float *x1, float *y1,
     }
     return any;
 }
+// Debris (a breakable's broken pieces, rubble, bottle glass, the chunks bosses shed) has ObjectBounce and the
+// "Geo Small" physics material, friction 0.2 against the terrain's 0.2: once down it stops within a few frames. With
+// no friction here the pieces slid along the floor at whatever speed they landed with, as if floating, until they
+// dropped off a ledge (the Ancestral Mound's broken pods). Enemies and scuttlers that carry ObjectBounce move themselves,
+// round pieces roll in Unity rather than slide to a stop, and nothing presses a weightless body into the ground, so
+// those are left alone
+static float debris_friction(UObj *o) {
+    if (o->rb.g <= 0 || !uo_comp(o, C_BOUNCE) || uo_comp(o, C_HEALTH) || uo_comp(o, C_SCUTTLER)) return 0;
+    for (int i = 0; i < o->ncol; i++) if (!o->col[i].trig) return o->col[i].t == COL_CIRCLE ? 0 : 0.2f;
+    return 0;
+}
 static void body_step(UObj *o, float dt) {
     URb *rb = &o->rb;
     terrainIgnore = o;
     rb->prevContacts = rb->contacts;
     if (!rb->sim) return;
+    if (!rb->fricChk) { rb->fricChk = true; if (rb->fric == 0) rb->fric = debris_friction(o); }
     if (rb->kin) {   // kinematic: velocity only
         float x = uo_wx(o) + rb->vx * dt, y = uo_wy(o) + rb->vy * dt;
         uo_set_world_pos(o, x, y);

@@ -257,6 +257,14 @@ for l in open(sys.argv[1], errors="replace"):
     if m: t[m.group(2)].append(m.group(3))
 sys.exit(0 if any("10" in "".join(v) for v in t.values()) else 1)
 PY'
+# a breakable's broken pieces stop once they're down (ObjectBounce debris: the "Geo Small" material's friction): they
+# slid along the floor at their landing speed until they dropped off a ledge (the Ancestral Mound's torch and pod)
+run debris "Crossroads_ShamanTemple 96.6 7.5" "55:;3:DRIGHT;1:Y;420:" HK_GOD=1 HK_UOTRACE="Fungus Top Sh_Generic"
+check "broken pieces come to rest on the floor" 'grep -q "Breakable Torch Breakable broken" $W/debris/log && python3 - "$W/debris/log" <<"PY"
+import re, sys
+late = [l for l in open(sys.argv[1], errors="replace") if re.match(r"\[uo (3[5-9]\d|4\d\d)\] .* act=1 contacts=1", l)]
+sys.exit(0 if late and all(" v=(0.00,0.00)" in l for l in late) else 1)
+PY'
 # French and Russian (Latin-1, and Windows-1251 with the Cyrillic fonts, tools/text_sheets.py): the same pickup
 run charmname_fr "Crossroads_ShamanTemple 37.81 21.12" "120:;1:UP;10:;1:UP;200:;1:A;120:;1:A;120:" HK_GOD=1 HK_TEXTTRACE=1 HK_PD="hasCharm" HK_LANG=2
 check "in French the pickup message reads Capturame (Latin-1)" 'grep -aq "^\[text [0-9]*\] Text: Captur$(printf "\xe2")me" $W/charmname_fr/log'

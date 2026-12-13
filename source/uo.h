@@ -46,6 +46,7 @@ typedef struct {
     float angVel;
     float pvx, pvy;              // velocity before the last step's collisions
     float fric;                  // ground friction (corpses: Unity's default physics material, 0.4)
+    bool fricChk;                // fric looked at for debris (uo.c debris_friction)
     float restT; bool asleep;    // Box2D sleep: resting on the ground for 0.5 s
     float sleepX, sleepY; int sleepChk;
 } URb;
