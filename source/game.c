@@ -446,10 +446,14 @@ void game_getter_draw(float sx, float sy, float ppu, int bug, float bugT, float 
     int f = A.enemies.animFrames[an->first + ((int)(t * an->fps)) % an->count];
     spr_draw(&A.enemies, f, sx + lx * 1.5f * ppu, sy - ly * 1.5f * ppu, ppu / PPU, ppu / PPU, 1);
 }
+// Every coin is one of the Geo prefabs, which are scaled 1.5 (Geo Small/Med/Large.prefab), and Geo objects (from rocks,
+// chests...: uo.c) are drawn at that scale. The coins enemies drop were drawn at 1: two-thirds the size of a rock's
+// coins, small enough to lose on the ground in the dark (issue #37). Their resting box grows with them
+#define GEO_PREFAB_SCALE 1.5f
 static void spawn_geo_size(float x, float y, int size, int n) {
     // the coin rests on the bottom of its sprite (on the standard version the sheet's coins are 1.5x larger)
     float hh = 0.15f; int a = geo_anim(size);
-    if (a >= 0) { const Frame *f = &A.enemies.frames[A.enemies.animFrames[A.enemies.anims[a].first]]; float b = (f->oy + f->h) / PPU; if (b > hh) hh = b; }
+    if (a >= 0) { const Frame *f = &A.enemies.frames[A.enemies.animFrames[A.enemies.anims[a].first]]; float b = (f->oy + f->h) / PPU * GEO_PREFAB_SCALE; if (b > hh) hh = b; }
     for (int k = 0; k < n; k++) {
         int i = 0;
         while (i < MAX_GEO && G[i].alive) i++;
@@ -2269,7 +2273,7 @@ void game_draw_top(void) {
         int ga = geo_anim(G[i].size); if (ga < 0) continue;
         const Anim *an = &A.enemies.anims[ga];
         int f = A.enemies.animFrames[an->first + ((int)(G[i].t * an->fps)) % an->count];
-        spr_draw(&A.enemies, f, world_to_sx(G[i].x), world_to_sy(G[i].y), 1, 1, 1);
+        spr_draw(&A.enemies, f, world_to_sx(G[i].x), world_to_sy(G[i].y), GEO_PREFAB_SCALE, GEO_PREFAB_SCALE, 1);
         game_getter_draw(world_to_sx(G[i].x), world_to_sy(G[i].y), PPU, G[i].bug, G[i].bugT, G[i].easeT, G[i].bsx, G[i].bsy, G[i].t);
     }
     // enemies

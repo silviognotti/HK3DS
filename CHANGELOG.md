@@ -63,6 +63,9 @@ Everything in those rooms runs the game's own scripts (PlayMaker state machines 
   `hd_layers` steps, the bulk of the update) and exports the waterfall rooms' objects again (`reobjects`). A build whose
   art missed an earlier redraw gets it too: the Waterways' lake rooms buried in teal fog (issue #35) were v1.2.1's art,
   before v1.2.2 fixed the turned transforms under their water (issue #24).
+- **Geo dropped by enemies is the right size** (issue #37). Every coin is one of the game's Geo prefabs, which are
+  scaled 1.5, and Geo from rocks and chests was drawn at that scale; the coins enemies drop were drawn at 1, two-thirds
+  the size, easy to lose on dark ground. They now match, and rest on the floor as before.
 - **Dung Defender's balls bounce and burst** (issue #36). Each ball bounces off the floor a set number of times and then
   bursts, and turns back when it hits a wall. To tell which, its script reads the collision's contact normal
   (GetCollision2dInfo), which the port didn't fill in. No bounce ever counted, so no ball burst: they piled up, kept
