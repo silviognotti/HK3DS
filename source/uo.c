@@ -228,6 +228,9 @@ void uo_world(UObj *o) {
     o->wrz = p->wrz + ((p->wsx * p->wsy < 0) ? -o->rz : o->rz);
 }
 float uo_wx(UObj *o) { uo_world(o); return o->wx; }
+static float obj_z(UObj *o);
+float uo_wz(UObj *o) { return obj_z(o); }
+void uo_set_world_z(UObj *o, float z) { o->lz = z - (o->parent ? obj_z(o->parent) : 0); }
 float uo_wy(UObj *o) { uo_world(o); return o->wy; }
 float uo_wsx(UObj *o) { uo_world(o); return o->wsx; }
 float uo_wsy(UObj *o) { uo_world(o); return o->wsy; }
@@ -460,7 +463,7 @@ static void anim_trigger(UObj *o, int fr);
 static void anim_complete(UObj *o);
 static void warp(UObj *o, float t) {
     const Anim *a = clipp(o); if (!a || a->count == 0) return;
-    o->an.clipTime = t;
+    o->an.clipTime = t; o->an.still = false;
     int f = ((int)t) % a->count;
     o->an.frame = f;
     tk_sprite_changed(o);
@@ -472,7 +475,7 @@ static void anim_play_idx_(UObj *o, int idx, float startTime, bool restartIfSame
     const Anim *a = &SETOF(o)->anims[idx];
     if (a->count == 0) { anim_complete(o); o->an.playing = false; return; }
     if (startTime == 0 && !restartIfSame && o->an.playing && o->an.clip == idx) return;   // tk2d: already playing
-    o->an.playing = true; o->an.clip = idx; o->an.fps = a->fps;
+    o->an.playing = true; o->an.still = false; o->an.clip = idx; o->an.fps = a->fps;
     if (a->wrap == WRAP_SINGLE) { warp(o, 0); o->an.playing = false; }
     else if (a->wrap == WRAP_RANDOMFRAME || a->wrap == WRAP_RANDOMLOOP) { warp(o, (float)(rand() % a->count)); if (a->wrap == WRAP_RANDOMFRAME) { o->an.prevFrame = -1; o->an.playing = false; } }
     else {
@@ -824,6 +827,13 @@ static void setup_comp(UObj *o, JVal *c) {
         const char *clip = jstr(jget(c, "clip"), NULL);
         if (clip) { int idx = uo_anim_clip(o, clip); o->an.clip = idx; o->an.frame = 0; }
         o->an.prevFrame = -1;
+        // Until something plays it, an animator that doesn't play by itself leaves the tk2dSprite's own frame on show.
+        // The first frame of its default clip was drawn instead: the City lift's doors in the Crossroads, whose default
+        // clip is "Lift Door Close" (starting wide open), stood open while the lift was still locked (issue #29)
+        // tk_colliders.py recorded which clip frame that sprite is ("still": [clip, frame]) where it isn't the default's first
+        o->an.still = !jbool(jget(c, "auto"), false); o->an.stillClip = -1;
+        JVal *st = jget(c, "still");
+        if (o->an.still && st) { o->an.stillClip = uo_anim_clip(o, jstr(jat(st, 0), "")); o->an.stillFrame = (int)jnum(jat(st, 1), 0); }
         // tk2d "play automatically": the clip runs from the start at its own speed. (The speed used to be left at 0, so
         // every auto-played idle - Myla mining, NPCs, critters, decorations - sat on its first frame until a script played
         // something else, e.g. Myla's talk animation.)
@@ -1481,7 +1491,9 @@ static bool layers_collide(int a, int b) {
     if (a > b) { int t = a; a = b; b = t; }
     switch (a) {
         case 0: return b != 13 && b != 14 && b != 15 && b != 17 && b != 20;
-        case 8: return b == 9 || b == 11 || b == 12 || b == 14 || b == 16 || b == 17 || b == 18 || b == 19 || b == 26;
+        // (Enemy Attack, 22: an enemy's spit lands on the ground. A Shrumal Ogre's venom puddle rests on its "Puddle Box"
+        // once its own box is off; without this pair it fell through the floor as it landed and seemed to vanish, #31)
+        case 8: return b == 9 || b == 11 || b == 12 || b == 14 || b == 16 || b == 17 || b == 18 || b == 19 || b == 22 || b == 26;
         case 9: return b == 10 || b == 13 || b == 16 || b == 19;
         case 11: return b == 15 || b == 17 || b == 20;
         case 12: return b == 17 || b == 20;
@@ -1700,6 +1712,7 @@ void uo_update(float dt) {
           UObj *o = &objs[i]; float x0 = 0, y0 = 0, x1 = 0, y1 = 0; uo_body_aabb(o, &x0, &y0, &x1, &y1);
           fprintf(stderr, "[uo %d] %s pos=(%.2f,%.2f) v=(%.2f,%.2f) sx=%.2f act=%d contacts=%d clip=%s fr=%d box=(%.2f,%.2f..%.2f,%.2f) fsm=%s\n", uo_frame, o->name, uo_wx(o), uo_wy(o), o->rb.vx, o->rb.vy, o->sx, uo_active(o), o->rb.contacts,
                   o->an.clip >= 0 && SETOF(o) ? SETOF(o)->anims[o->an.clip].name : "-", o->an.frame, x0, y0, x1, y1, o->nfsm ? fsm_state_name(o->fsm[0]) : "-");
+          if (o->an.has && o->an.still && o->an.stillClip >= 0) fprintf(stderr, "    still %s#%d\n", SETOF(o)->anims[o->an.stillClip].name, o->an.stillFrame);
           fprintf(stderr, "    rb has=%d sim=%d kin=%d g=%.2f fsms:", o->rb.has, o->rb.sim, o->rb.kin, o->rb.g);
           for (int q = 0; q < o->nfsm; q++) fprintf(stderr, " [%s:%s%s]", o->fsm[q]->name ? o->fsm[q]->name : "?", fsm_state_name(o->fsm[q]), o->fsm[q]->enabled ? "" : " off");
           fprintf(stderr, "\n");
@@ -1832,8 +1845,10 @@ static void draw_obj_(UObj *o, float x, float y, float k) {      // k: screen sc
     float scx = o->wsx * k, scy = o->wsy * k;
     if (SHINY_SCALE != 1.0f && !o->hud && is_shiny(o)) { scx *= SHINY_SCALE; scy *= SHINY_SCALE; }
     if (o->an.has) {
-        const Anim *a = clipp(o); if (!a || a->count == 0) return;
-        int fr = o->an.frame < a->count ? o->an.frame : a->count - 1;
+        const Anim *a = clipp(o); int fr = o->an.frame;
+        if (o->an.still && o->an.stillClip >= 0) { a = &SETOF(o)->anims[o->an.stillClip]; fr = o->an.stillFrame; }
+        if (!a || a->count == 0) return;
+        if (fr >= a->count) fr = a->count - 1;
         const SpriteSet *ss = SETOF(o);
         int gf = ss->animFrames[a->first + fr];
         if (o->geoDraw) {      // a Geo coin: the shared sheet's frame, its bottom where the room sheet's frame had it
@@ -1849,6 +1864,7 @@ static void draw_obj_(UObj *o, float x, float y, float k) {      // k: screen sc
         if (o->sr.lit && !o->hud) { r *= uo_ambient[0]; g *= uo_ambient[1]; b *= uo_ambient[2]; }
         if (lightPass) spr_draw_solid(ss, gf, x, y, scx, scy, o->wrz, lightRGB[0], lightRGB[1], lightRGB[2], al * drawLight);
         else spr_draw_col(ss, gf, x, y, scx, scy, o->wrz, r, g, b, al, o->flash > 0 ? 0.75f : 0);
+        if (o->geoDraw && !lightPass) { extern void comps_geo_bug_draw(UObj *, float, float, float); comps_geo_bug_draw(o, x, y, PPU * k); }
     } else if (o->sr.has && o->sr.en && o->sr.frame >= 0 && !o->sr.cutout) {
         const SpriteSet *ss = o->sr.set == 1 ? game_icons() : SETOF(o);
         if (!ss) return;

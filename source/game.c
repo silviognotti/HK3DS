@@ -84,7 +84,8 @@ typedef struct {
     int lastSwing;
 } Enemy;
 
-typedef struct { bool alive; float x, y, vx, vy, t; int size; float hh; } Geo;     // size 0 small (1 Geo), 1 medium (5), 2 large (25)
+typedef struct { bool alive; float x, y, vx, vy, t; int size; float hh;   // size 0 small (1 Geo), 1 medium (5), 2 large (25)
+                 int bug; float getT, bugT, easeT, bsx, bsy; } Geo;         // Gathering Swarm (game_geo_getter)
 static void boss_hit(Enemy *en);
 static void shade_hit(void);
 static void soul_limiter(bool on);
@@ -409,6 +410,41 @@ static int geo_anim(int size) {     // the coin's animation (a sheet from before
     for (int s = size; s >= 0; s--) { int a = spr_anim(&A.enemies, geoIdle[s]); if (a >= 0) return a; }
     return -1;
 }
+/* Gathering Swarm (GeoControl.Getter): 1 to 1.7 s after a coin drops, a bug flies down onto it (0.3 to 0.5 s, eased in from
+   up to a unit to the side and 0.5 to 1.5 above), and then carries it to the Knight: no gravity, through walls, pulled
+   towards half a unit below his position with 150 units/s^2 (its mass is 1), at most 20 units/s. Not in the Colosseum
+   or in the Grubfather's room. Both the coins here and Geo objects (comps.c) use it */
+bool game_geo_getter(void) {
+    return charm_on(1) && strcmp(game_map_zone(), "COLOSSEUM") && strcmp(uo_room_name(), "Crossroads_38");
+}
+static float frnd(float a, float b) { return a + (b - a) * (rand() % 1000) / 999.0f; }
+void game_getter_start(float *getT) { *getT = game_geo_getter() ? frnd(1.0f, 1.7f) : -1; }
+// one step of a coin's bug: returns 2 once it carries the coin (bug: 0 waiting, 1 flying down, 2 carrying)
+int game_getter_step(int *bug, float *getT, float *bugT, float *easeT, float *bsx, float *bsy, float dt) {
+    if (*bug == 0 && *getT >= 0 && (*getT -= dt) <= 0) {
+        *bug = 1; *bugT = 0; *easeT = frnd(0.3f, 0.5f); *bsx = frnd(-1, 1); *bsy = frnd(0.5f, 1.5f);
+    } else if (*bug == 1 && (*bugT += dt) >= *easeT) *bug = 2;
+    return *bug;
+}
+// the carried coin's velocity after dt (GeoControl.FixedUpdate)
+void game_getter_pull(float x, float y, float *vx, float *vy, float dt) {
+    float dx = P.x - x, dy = P.y - 0.5f - y, d = sqrtf(dx * dx + dy * dy);
+    if (d > 1) { dx /= d; dy /= d; }
+    *vx += dx * 150 * dt; *vy += dy * 150 * dt;
+    float v = sqrtf(*vx * *vx + *vy * *vy);
+    if (v > 20) { *vx *= 20 / v; *vy *= 20 / v; }
+}
+// the bug on a coin drawn at screen (sx, sy), ppu screen pixels a unit: local (-0.066, 0.193) at the coin's scale 1.5,
+// eased in from (bsx, bsy) above it
+void game_getter_draw(float sx, float sy, float ppu, int bug, float bugT, float easeT, float bsx, float bsy, float t) {
+    if (bug == 0) return;
+    int a = spr_anim(&A.enemies, "Getter Lamp_Bug_idle"); if (a < 0) return;      // a sheet from before v1.2.4
+    const Anim *an = &A.enemies.anims[a];
+    float u = bug == 1 ? sinf(bugT / easeT * 1.5707963f) : 1;
+    float lx = -0.06624349f + bsx * (1 - u), ly = 0.19321188f + bsy * (1 - u);
+    int f = A.enemies.animFrames[an->first + ((int)(t * an->fps)) % an->count];
+    spr_draw(&A.enemies, f, sx + lx * 1.5f * ppu, sy - ly * 1.5f * ppu, ppu / PPU, ppu / PPU, 1);
+}
 static void spawn_geo_size(float x, float y, int size, int n) {
     // the coin rests on the bottom of its sprite (on the standard version the sheet's coins are 1.5x larger)
     float hh = 0.15f; int a = geo_anim(size);
@@ -418,6 +454,7 @@ static void spawn_geo_size(float x, float y, int size, int n) {
         while (i < MAX_GEO && G[i].alive) i++;
         if (i == MAX_GEO) { game_add_geo(geoValue[size] * (n - k)); return; }     // no room for more coins: straight to the purse
         G[i] = (Geo){ true, x, y, ((rand() % 200) - 100) / 25.0f, 6 + (rand() % 100) / 20.0f, 0, size, hh };
+        game_getter_start(&G[i].getT);
     }
 }
 static void spawn_geo(float x, float y, int n) { spawn_geo_size(x, y, 0, n); }
@@ -1587,13 +1624,18 @@ static void shade_hit(void) {
 /* ---------------- geo & entities ---------------- */
 static void update_geo(float dt) {
 #ifdef __HOST__
-    { static int tick; tick++; const char *t = getenv("HK_DROPGEO");      // "tick small med large": test coins above the Knight
-      int at, sm, md, lg; if (t && sscanf(t, "%d %d %d %d", &at, &sm, &md, &lg) == 4 && tick == at) game_spawn_geo_sizes(P.x + 1.5f, P.y + 1.5f, sm, md, lg); }
+    { static int tick; tick++; const char *t = getenv("HK_DROPGEO");      // "tick small med large [dx]": test coins by the Knight
+      int at, sm, md, lg; float dx = 1.5f; if (t && sscanf(t, "%d %d %d %d %f", &at, &sm, &md, &lg, &dx) >= 4 && tick == at) game_spawn_geo_sizes(P.x + dx, P.y + 1.5f, sm, md, lg);
+      if (getenv("HK_GEOTRACE") && tick % 10 == 0) for (int i = 0; i < MAX_GEO; i++) if (G[i].alive) printf("[geo] t=%d #%d x=%.2f y=%.2f bug=%d hero=%.2f,%.2f\n", tick, i, G[i].x, G[i].y, G[i].bug, P.x, P.y); }
 #endif
     for (int i = 0; i < MAX_GEO; i++) {
         Geo *g = &G[i];
         if (!g->alive) continue;
         g->t += dt;
+        if (game_getter_step(&g->bug, &g->getT, &g->bugT, &g->easeT, &g->bsx, &g->bsy, dt) == 2) {     // carried to the Knight
+            game_getter_pull(g->x, g->y, &g->vx, &g->vy, dt);
+            g->x += g->vx * dt; g->y += g->vy * dt;
+        } else {
         g->vy -= GRAVITY * 0.6f * dt;
         float cx = g->x, cy = g->y;
         int fl = move_box(&cx, &cy, 0.15f, g->hh, g->vx * dt, g->vy * dt);
@@ -1601,6 +1643,7 @@ static void update_geo(float dt) {
         if (fl & 1) g->vx = -g->vx * 0.5f;
         if (fl & 2) { if (g->vy < -3) sfx_play_pitch("geo_hit_ground_1", 0.4f, 1.0f); g->vy = -g->vy * 0.35f; g->vx *= 0.6f; if (fabsf(g->vy) < 1) g->vy = 0; }
         if (fl & 4) g->vy = 0;
+        }
         if (g->t > 0.3f && fabsf(g->x - P.x) < 0.7f && fabsf(g->y - (P.y + COL_OFF_Y)) < 1.0f) {
             g->alive = false; game_add_geo(geoValue[g->size]);
             sfx_play_pitch("geo_small_collect_1", 0.7f, 0.95f + (rand() % 10) / 100.0f);
@@ -2208,6 +2251,7 @@ void game_draw_top(void) {
         const Anim *an = &A.enemies.anims[ga];
         int f = A.enemies.animFrames[an->first + ((int)(G[i].t * an->fps)) % an->count];
         spr_draw(&A.enemies, f, world_to_sx(G[i].x), world_to_sy(G[i].y), 1, 1, 1);
+        game_getter_draw(world_to_sx(G[i].x), world_to_sy(G[i].y), PPU, G[i].bug, G[i].bugT, G[i].easeT, G[i].bsx, G[i].bsy, G[i].t);
     }
     // enemies
     for (int i = 0; i < MAX_ENEMIES; i++) {

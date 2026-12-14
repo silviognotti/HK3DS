@@ -56,6 +56,7 @@ jobs:
           x86_64-w64-mingw32-gcc -O2 -Wall -municode -static -s -o ../HK3DS-Setup.exe launcher.c launcher.res -lurlmon
       - name: The tools, notes and checksums
         run: |
+          git fetch -q --depth=1 origin '+refs/tags/v*:refs/tags/v*' || true
           git archive --format=zip -o hk3ds-setup-src.zip HEAD
           v=${TAG#v}
           {
@@ -69,7 +70,12 @@ jobs:
             echo "The .cia and .3dsx files here are the game's code only: they need the game data that HK3DS Setup (or"
             echo "\`tools/build.sh\` on Linux) builds from your own copy of the game. No game files are in this release."
             echo
-            awk -v v="$v" '/^## / { if (on) exit; if (index($0, "v" v)) on = 1 } on' CHANGELOG.md
+            # this version's notes, and those of the versions since the last release that weren't released on their own
+            awk -v v="v$v" -v tags=" $(git tag -l 'v*' | tr '\n' ' ') " '
+              /^## / { n = $2; sub(/:$/, "", n)
+                       if (n == v) on = 1
+                       else if (on && (n !~ /^v[0-9]/ || index(tags, " " n " "))) exit }
+              on' CHANGELOG.md
           } > notes.md
           cp setup/HK3DS-Setup-Mac.command .
           sha256sum HK3DS-Setup.exe HK3DS-Setup-Mac.command hk3ds.cia hk3ds_hd.cia hk3ds.3dsx hk3ds-setup-src.zip > SHA256SUMS.txt

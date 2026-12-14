@@ -169,6 +169,12 @@ void game_hero_hazard_death(void);
 void game_shake(float t);
 void game_take_geo(int n);           // HeroController.TakeGeo (with the HUD counter)
 void game_add_geo(int n);
+// Gathering Swarm's bug (game.c), for the coins here and Geo objects (comps.c)
+bool game_geo_getter(void);
+void game_getter_start(float *getT);
+int game_getter_step(int *bug, float *getT, float *bugT, float *easeT, float *bsx, float *bsy, float dt);
+void game_getter_pull(float x, float y, float *vx, float *vy, float dt);
+void game_getter_draw(float sx, float sy, float ppu, int bug, float bugT, float easeT, float bsx, float bsy, float t);
 void game_add_health(int n);
 void game_max_health(void);
 void game_add_max_health(int n);

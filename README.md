@@ -187,7 +187,9 @@ patches for a base release older than v1.1.
 ### Releases
 To release a version: set it in `source/version.h`, add its line to `tools/data/update_steps.txt` (which steps HK3DS
 Setup redoes to update an older build; `-` when only the code changed; `layers` / `hd_layers` bake again only the art of
-the rooms listed in `tools/data/relayer/<version>.txt`) and push to `main`. Then on GitHub: **Releases**
+the rooms listed in `tools/data/relayer/<version>.txt`, `tkframes` / `hd_tkframes` patch only the object files of the
+rooms in `tools/data/tkframes/<version>.txt`, `sprites` / `hd_sprites` redo only the enemies' sprite sheet) and push
+to `main`. Then on GitHub: **Releases**
 → **Draft a new release** → a new tag named after the version (`v1.1.3`) on `main` → **Publish release**.
 `.github/workflows/release.yml` then builds the code-only CIAs and `.3dsx`, `HK3DS-Setup.exe` and the tools' zip,
 attaches them, and adds the version's notes from this changelog. None of it holds game files. `.github/workflows/setup-test.yml` tests the setup on Windows

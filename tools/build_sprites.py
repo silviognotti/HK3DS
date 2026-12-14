@@ -136,6 +136,8 @@ def build_enemies(out):
     # version they're 1.5x larger, as at 16 px per unit a small coin is only 7 px across
     s.add_library(library('Geo', 'Small Idle', 'Get'), ['Small Idle', 'Small Air', 'Med Idle', 'Med Air', 'Large Idle', 'Large Air', 'Get'],
                   'Geo ', scale=0.25 * GEO_SCALE_STD if XD == 1 else None)
+    # Gathering Swarm's bug, that carries a coin to the Knight (GeoControl.Getter): 1.5 the coin's scale x its sprite's 1.48
+    s.add_library(f'{GO}/Lamp_Bug.prefab', None, 'Getter ', scale=0.25 * 1.5 * 1.4838425 * (GEO_SCALE_STD if XD == 1 else 1))
     s.add_library(f'{GO}/Geo Rocks Green.prefab', None, 'GeoRock ')
     s.add_library(f'{GO}/Chest Anim.prefab', None, 'Chest ')
     s.add_library(library('Hollow Shade', 'Idle', 'Slash'), ['Idle', 'Fly', 'Slash Antic', 'Slash', 'Death Start', 'Death', 'Death Glow', 'Startle', 'Appear'], 'Shade ')

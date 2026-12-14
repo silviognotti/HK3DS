@@ -8,6 +8,10 @@ files in place:
          low in front of him; the outline saved in the scene is the high first frame).
   tksid  {"<lib8>:<clip>": [collection sprite id per frame]} for Tk2dSpriteGetId (Myla's pickaxe sound plays on sprite
          20), in rooms whose scripts use it. merge_obj_update.py wrote it once, but nothing in the build did.
+And per object, "still": [clip, frame] in its anim component: the clip frame that shows the tk2dSprite's own sprite, for
+an animator that doesn't play by itself. Until something plays it, tk2d shows that sprite, not its default clip's first
+frame (the City lift's doors in the Crossroads: sprite 40, closed; "Lift Door Close" starts wide open). Left out when the
+default clip's first frame is that sprite already.
 Usage: tk_colliders.py <romfs>/rooms/*.obj"""
 import sys, json
 sys.path.insert(0, __import__('os').path.dirname(__file__))
@@ -56,6 +60,39 @@ def tables(tree):
             if want_sid: sids[f'{g[:8]}:{cname}'] = [sid for _, sid, _ in c['frames']]
     return boxes, polys, sids
 
+def stills(tree):
+    """sets anim "still" (see above) on the tree's objects; returns how many objects changed"""
+    gm = metamap('GameObject'); libs, n = {}, 0
+    def lib_of(g):
+        if g not in libs:
+            lp = None
+            for full in (tree.get('libs') or {}):
+                if full.startswith(g[:8]): lp = gm.get(full)
+            lp = lp or gm.get(g)
+            try: libs[g] = tk2d.load_library(lp) if lp else None
+            except Exception: libs[g] = None
+        return libs[g]
+    for tr in [tree] + [v for v in (tree.get('prefabs') or {}).values() if v]:
+        for o in tr['objects']:
+            ks = {c.get('k'): c for c in o['c']}
+            sp, an = ks.get('sprite'), ks.get('anim')
+            still = None
+            if sp and an and an.get('lib') and not an.get('auto') and sp.get('coll'):
+                lib = lib_of(an['lib']) or {}
+                want = (sp['coll'], int(sp.get('id') or 0))
+                dc = an.get('clip')
+                names = ([dc] if dc in lib else []) + sorted(k for k in lib if k and k != dc)
+                for cn in names:
+                    fr = [(g, sid) for g, sid, _ in lib[cn]['frames']]
+                    if want in fr:
+                        if not (cn == dc and fr.index(want) == 0): still = [cn, fr.index(want)]
+                        break
+            if an is not None and an.get('still') != still:
+                if still: an['still'] = still
+                else: an.pop('still', None)
+                n += 1
+    return n
+
 if __name__ == '__main__':
     for p in sys.argv[1:]:
         try: t = load_obj(p)
@@ -65,5 +102,6 @@ if __name__ == '__main__':
         for k, v in (('tkbox', b), ('tkpoly', q), ('tksid', ids)):
             if v: t[k] = v
             else: t.pop(k, None)
-        if tuple(o or None for o in old) != (b or None, q or None, ids or None):
-            save_obj(p, t); print(p.split('/')[-1], 'boxes', len(b), 'polys', len(q), 'sprite ids', len(ids), flush=True)
+        ns = stills(t)
+        if tuple(o or None for o in old) != (b or None, q or None, ids or None) or ns:
+            save_obj(p, t); print(p.split('/')[-1], 'boxes', len(b), 'polys', len(q), 'sprite ids', len(ids), 'still frames', ns, flush=True)

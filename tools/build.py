@@ -33,7 +33,7 @@ from concurrent.futures import ThreadPoolExecutor
 STEPS = 'check index lookups objects rooms install pack particles tables gamedata text compile'.split()
 HDSTEPS = 'hd_copy hd_rooms hd_objects hd_gamedata hd_text hd_compile'.split()
 # for updates only (--only, with --rooms): a full build's rooms / hd_rooms steps already do what these do
-UPDSTEPS = 'layers hd_layers'.split()
+UPDSTEPS = 'layers hd_layers tkframes hd_tkframes sprites hd_sprites'.split()
 
 T = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 TOP = os.path.dirname(T)
@@ -600,7 +600,35 @@ def layers_one(r, log):
     return py(log, 'lyr_v2.py', RL) and py(log, 'zwrap.py', RL) and py(log, 'lyr_solidify.py', RL)
 
 
+def tkframes_one(rr, r, log):
+    """tk_colliders.py again on the room's .obj: its collider tables, and which frame each animator that doesn't play by
+    itself shows until something plays it"""
+    p = f'{rr}/rooms/{r}.obj'
+    return not os.path.isfile(p) or py(log, 'tk_colliders.py', p)
+
+
+def step_sprites(log):
+    """update: the enemies' sheet again (the Geo coins, Gathering Swarm's bug...), without the rest of gamedata"""
+    d = f'{W}/sprites'; os.makedirs(d, exist_ok=True)
+    if not (stage('sprites: the enemies') and py(log, 'build_sprites.py', d, 'enemies') and py(log, 'zwrap.py', f'{d}/enemies.spr')):
+        return False
+    rm(f'{R}/gfx/enemies.spr'); cp(f'{d}/enemies.spr', f'{R}/gfx/enemies.spr')
+    return True
+
+
+def step_hd_sprites(log):
+    """the same for the HD build"""
+    d = f'{W}/hd_sprites'; os.makedirs(d, exist_ok=True)
+    if not (stage('HD sprites: the enemies') and py(log, 'build_sprites.py', d, 'enemies', env=child_env(HK_XD='2'))
+            and py(log, 'spr_to_rgba4.py', f'{d}/enemies.spr') and py(log, 'zwrap.py', f'{d}/enemies.spr')): return False
+    rm(f'{RH}/gfx/enemies.spr'); cp(f'{d}/enemies.spr', f'{RH}/gfx/enemies.spr')
+    return True
+
+
 def step_layers(log): return run_rooms('layers', log, layers_one)        # update: the rooms in --rooms
+def step_tkframes(log): return run_rooms('tkframes', log, lambda r, l: tkframes_one(R, r, l))
+def step_hd_tkframes(log):      # the HD build's .obj is a link to the standard one where links work, else a copy
+    return run_rooms('hd_tkframes', log, lambda r, l: tkframes_one(RH, r, l))
 def step_hd_layers(log): return run_rooms('hd_layers', log, hd_room)     # the same for the HD art
 def step_hd_objects(log): return run_rooms('hd_objects', log, lambda r, l: py(l, 'pack_objs_hd.py', R, RH, r))
 

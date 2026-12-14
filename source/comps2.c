@@ -882,7 +882,7 @@ bool comp2_call(UObj *o, const char *behaviour, const char *method, float a0, fl
         UObj *stack[64]; int sn = 0; stack[sn++] = o;
         while (sn) {
             UObj *q = stack[--sn];
-            if (q->an.has) { if (dir == 0) q->an.playing = false; else { q->an.playing = true; if (s->state != dir) uo_anim_play(q, dir < 0 ? "Chain Down" : "Chain Up", true); } }
+            if (q->an.has) { if (dir == 0) q->an.playing = false; else { q->an.playing = true; q->an.still = false; if (s->state != dir) uo_anim_play(q, dir < 0 ? "Chain Down" : "Chain Up", true); } }
             for (UObj *k = q->child; k && sn < 64; k = k->next) stack[sn++] = k;
         }
         if (dir) s->state = dir;

@@ -29,6 +29,8 @@ typedef struct {
     float clipTime, fps;         // clipTime in frames
     int frame, prevFrame;
     bool playing;
+    bool still;                  // nothing has played it yet: the tk2dSprite's own sprite shows, not the clip's frame
+    int stillClip, stillFrame;   // where that sprite is among the clips (-1: the default clip's first frame is it)
     bool done;                   // a once-clip reached its end this frame (complete callback)
     int trig;                    // frame trigger fired this frame (frame index) or -1
     float speed;                 // ClipFps override multiplier (1)
@@ -168,6 +170,8 @@ UObj *uo_find_child(UObj *o, const char *name);
 UObj *uo_find(const char *name);
 int uo_sprite_id(UObj *o);   // Tk2dSpriteGetId
 UObj *uo_spawn(int tmpl, float x, float y, float rz);   // instantiate a template at world position
+float uo_wz(UObj *o);                              // world depth (the sum of the local depths, as drawn)
+void uo_set_world_z(UObj *o, float z);
 int uo_template_by_key(const char *key);        // prefab guid -> template index
 void uo_destroy(UObj *o);
 UComp *uo_comp(UObj *o, CompType t);

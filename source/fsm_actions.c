@@ -680,15 +680,19 @@ static UObj *spawn_at(int ti, Fsm *f, FsmAct *a, bool poolEuler, UObj **outSp) {
     return uo_spawn(ti, x, y, rz);
 }
 
+// The flung objects take the spawn point's depth plus the position's z, as the game's actions place them (the whole
+// position). Left at the prefab's own depth (0), a Shrumal Ogre's venom globs (spawned 0.004 in front of the plane)
+// landed behind the grass along the floor and seemed to vanish as they touched it (issue #31)
 static void fling_from(Fsm *f, FsmAct *a, int ti, bool pool) {
     UObj *sp = GO("spawnPoint");
-    float x = 0, y = 0, px, py, pz;
-    if (alive(sp)) { x = uo_wx(sp); y = uo_wy(sp); if (!NONE("position") && pvec(f, a, "position", &px, &py, &pz)) { x += px; y += py; } }
-    else if (!NONE("position") && pvec(f, a, "position", &px, &py, &pz)) { x = px; y = py; }
+    float x = 0, y = 0, z = 0, px, py, pz;
+    if (alive(sp)) { x = uo_wx(sp); y = uo_wy(sp); z = uo_wz(sp); if (!NONE("position") && pvec(f, a, "position", &px, &py, &pz)) { x += px; y += py; z += pz; } }
+    else if (!NONE("position") && pvec(f, a, "position", &px, &py, &pz)) { x = px; y = py; z = pz; }
     int n = irand(PI("spawnMin", 0), PI("spawnMax", 0) + 1);
     for (int i = 0; i < n; i++) {
         UObj *g = uo_spawn(ti, x, y, 0);
         if (!g) break;
+        uo_set_world_z(g, z);
         float gx = x, gy = y;
         if (pool) {
             if (praw(a, "originVariationX")) gx += frand(-PF("originVariationX", 0), PF("originVariationX", 0));
@@ -1376,12 +1380,13 @@ void act_enter(Fsm *f, FsmAct *a) {
     case A_GetFsmGameObject: { Fsm *t = fsm_of(f, a); FVar *v = t ? fsm_var(t, PS("variableName", "")) : NULL; setgo(VAR("storeValue"), v ? v->go : NULL); if (!PB("everyFrame", false)) FIN(); break; }
     case A_FlingObjectsFromGlobalPoolVel: {
         int ti = tmpl_of(f, a, "gameObject"); if (ti < 0) { FIN(); break; }
-        UObj *sp = GO("spawnPoint"); float x = 0, y = 0, px, py, pz;
-        if (alive(sp)) { x = uo_wx(sp); y = uo_wy(sp); if (!NONE("position") && pvec(f, a, "position", &px, &py, &pz)) { x += px; y += py; } }
-        else if (!NONE("position") && pvec(f, a, "position", &px, &py, &pz)) { x = px; y = py; }
+        UObj *sp = GO("spawnPoint"); float x = 0, y = 0, z = 0, px, py, pz;      // (depth: see fling_from)
+        if (alive(sp)) { x = uo_wx(sp); y = uo_wy(sp); z = uo_wz(sp); if (!NONE("position") && pvec(f, a, "position", &px, &py, &pz)) { x += px; y += py; z += pz; } }
+        else if (!NONE("position") && pvec(f, a, "position", &px, &py, &pz)) { x = px; y = py; z = pz; }
         int n = irand(PI("spawnMin", 0), PI("spawnMax", 0) + 1);
         for (int i = 0; i < n; i++) {
             UObj *g = uo_spawn(ti, x, y, 0); if (!g) break;
+            uo_set_world_z(g, z);
             float gx = x, gy = y;
             if (praw(a, "originVariationX")) gx += frand(-PF("originVariationX", 0), PF("originVariationX", 0));
             if (praw(a, "originVariationY")) gy += frand(-PF("originVariationY", 0), PF("originVariationY", 0));

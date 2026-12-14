@@ -35,6 +35,22 @@ Everything in those rooms runs the game's own scripts (PlayMaker state machines 
 - **Music**: each room's music and ambience follow the game's music cues and music regions.
 - Glow and light sprites are drawn with additive blending, like in the game.
 
+## v1.2.4: Gathering Swarm, Shrumal Ogre venom, and animated objects at rest
+- **Gathering Swarm works** (issue #32). As in the game, 1 to 1.7 seconds after a coin drops a small bug flies down
+  onto it, then carries it to the Knight, through walls, at up to 20 units a second. This works both for enemies' coins
+  and for Geo objects (Geo rocks, chests), but not in the Colosseum or the Grubfather's room. The bug is a new sprite
+  in the enemies' sheet, so updating a build adds it (the `sprites` step, a few seconds).
+- **Shrumal Ogre venom stays on the floor** (issue #31). Venom has two boxes: its own, which it turns off when it
+  lands, and a puddle box on the Enemy Attack layer, which is the one that rests on the ground. The port didn't let
+  Enemy Attack boxes stand on terrain, so the venom fell through the floor as soon as it landed. Objects flung from a
+  pool now also keep the depth of the point they're flung from, so the puddle draws at the floor's depth.
+- **Animated objects show the right picture before they first play** (issue #29). An animator that doesn't start by
+  itself leaves the object's own sprite on screen until a script plays it. The port showed the first frame of its
+  default clip instead. For the City of Tears lift in the Crossroads that frame is the doors wide open, so the lift
+  looked open while it's still locked (the invisible wall is right: it opens later). The same mistake affected about
+  200 rooms, among them every lift door, nail corpses, sleeping sentries and the shop figureheads. Updating a build
+  patches those rooms' object files (the `tkframes` step, a minute or two).
+
 ## v1.2.3: the camera reaches the room's edges, the Vengefly King swoops, New 3DS controls
 - **Walls and doors at a room's edge are on screen** (issue #25). The 3DS shows 25 x 15 units of the 29.2 x 16.6 the
   game shows, but the camera kept the game's limits (14.6 units in from each side, 8.3 from the top and bottom, and each

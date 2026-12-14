@@ -260,6 +260,17 @@ sys.exit(0 if any("10" in "".join(v) for v in t.values()) else 1)
 PY'
 # a breakable's broken pieces stop once they're down (ObjectBounce debris: the "Geo Small" material's friction): they
 # slid along the floor at their landing speed until they dropped off a ledge (the Ancestral Mound's torch and pod)
+# a Shrumal Ogre's venom stays on the floor until it shrinks (#31): its puddle box (Enemy Attack) lands on the terrain
+run venom "Fungus2_05 24 14" "1200:" HK_GOD=1 HK_SENDEV="30:Mushroom Brawler 2:WAKE" HK_UOTRACE="Vomit Glob NoiseFix"
+check "Shrumal Ogre venom rests on the floor" 'python3 - "$W/venom/log" <<"PY"
+import re, sys
+ys = [float(m.group(1)) for m in re.finditer(r"Vomit Glob NoiseFix pos=\([-\d.]+,([-\d.]+)\).* fsm=(?:Land|Stop|Shrink)", open(sys.argv[1], errors="replace").read())]
+sys.exit(0 if len(ys) > 20 and min(ys) > 11.5 else 1)
+PY'
+# an animator that doesn't play by itself shows its tk2dSprite's own sprite until played (#29): the City lift's doors
+# in the Crossroads stay closed (the empty first frame of Lift Door Open, the last of their default clip)
+run liftdoor "Crossroads_49:right1 -1 0" "60:" HK_UOTRACE="Door L"
+check "the locked City lift's doors look closed" 'grep -q "^    still 86588d65:Lift Door Close#6" $W/liftdoor/log'
 run debris "Crossroads_ShamanTemple 96.6 7.5" "55:;3:DRIGHT;1:Y;420:" HK_GOD=1 HK_UOTRACE="Fungus Top Sh_Generic"
 check "broken pieces come to rest on the floor" 'grep -q "Breakable Torch Breakable broken" $W/debris/log && python3 - "$W/debris/log" <<"PY"
 import re, sys
@@ -399,6 +410,14 @@ check "Abyss core room object update stays cheap" '[ "$(grep -o "uo avg [0-9]*" 
 # geo pickup
 run geo "Tutorial_01 161 6.5" "200:;6:RIGHT;10:;1:Y;20:;1:Y;20:;1:Y;20:;1:Y;20:;1:Y;20:;1:Y;20:;1:Y;20:;1:Y;20:;60:LEFT;60:RIGHT;300:" HK_TRACE=1
 check "geo collected" 'grep "^t=" $W/geo/log | tail -1 | grep -qv "geo=0 "'
+# Gathering Swarm (#32): with the charm the rock's coins come to the Knight standing a step back; dropped coins too
+# (3 small, a medium and a large: 33 Geo), but not in the Grubfather's room
+run swarm "Tutorial_01 161 6.5" "200:;6:RIGHT;10:;1:Y;20:;1:Y;20:;1:Y;20:;1:Y;20:;1:Y;20:;1:Y;20:;1:Y;20:;1:Y;20:;6:LEFT;400:" HK_TRACE=1 HK_PD="equippedCharm_1"
+run noswarm "Tutorial_01 161 6.5" "200:;6:RIGHT;10:;1:Y;20:;1:Y;20:;1:Y;20:;1:Y;20:;1:Y;20:;1:Y;20:;1:Y;20:;1:Y;20:;6:LEFT;400:" HK_TRACE=1
+check "Gathering Swarm brings a Geo rock's coins (and without it they stay)" 'grep "^t=" $W/swarm/log | tail -1 | grep -qv "geo=0 " && grep "^t=" $W/noswarm/log | tail -1 | grep -q "geo=0 "'
+run swarm2 "Town 30 20" "700:" HK_TRACE=1 HK_PD="equippedCharm_1" HK_DROPGEO="300 3 1 1 8"
+run swarm3 "Crossroads_38 20 5" "700:" HK_PD="equippedCharm_1" HK_DROPGEO="300 3 1 1 8" HK_GEOTRACE=1
+check "Gathering Swarm brings dropped coins, but not in the Grubfather's room" 'grep "^t=" $W/swarm2/log | tail -1 | grep -q "geo=33 " && grep -q "^\[geo\]" $W/swarm3/log && ! grep -q "^\[geo\].* bug=[12]" $W/swarm3/log'
 
 # King's Pass walls: breaking one sounds (breakable_hit table) and uncovers the passage behind it (mask HIT link)
 run kpwall "Tutorial_01 40 12" "8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;8:RIGHT;2:RIGHT+Y;4:RIGHT;" HK_GOD=1 HK_SNDTRACE=1

@@ -791,7 +791,7 @@ void comp_enable(UObj *o, UComp *c) {
             if (c->type == C_RECYCLE_ANIM && o->an.has) { if (fb(c, "randomiseRotation", false)) o->rz = (float)(rand() % 360); uo_anim_play_frame(o, 0); }
             break; }
         case C_DEACT_ANIM: { float *t = c->st; if (!t) { t = calloc(1, sizeof(float)); c->st = t; } *t = 0;
-            if (o->an.has && o->an.clip >= 0) { o->an.playing = true; o->an.clipTime = 0; o->an.frame = 0; o->an.prevFrame = -1; } break; }
+            if (o->an.has && o->an.clip >= 0) { o->an.playing = true; o->an.still = false; o->an.clipTime = 0; o->an.frame = 0; o->an.prevFrame = -1; } break; }
         case C_DAMAGEHERO: if (fb(c, "resetOnEnable", false) && c->st) ((int *)c->st)[0] = ((int *)c->st)[1]; break;
         case C_BULLET: { EB *b = c->st; if (!b) { b = calloc(1, sizeof(EB)); c->st = b; }
             b->active = true; b->colOff = false; b->t = 0; b->scale = frand(ff(c, "scaleMin", 1.15f), ff(c, "scaleMax", 1.45f));
@@ -810,9 +810,21 @@ void comp_enable(UObj *o, UComp *c) {
 void comp_disable(UObj *o, UComp *c) { (void)o; if (c->type == C_ALERTRANGE && c->st) ((AR *)c->st)->inRange = false; if (c->type == C_PS) particles_comp_disable(o, c); }
 
 // GeoControl: flung geo bounces with its own rigidbody; the Knight's HeroBox collects it (value by size), then it recycles
-typedef struct { float t; bool landed; } GEOS;
+// Gathering Swarm (game.c game_geo_getter): once the bug has it, the coin floats to the Knight through walls
+typedef struct { float t; bool landed, init; float g0; int box, bug; float getT, bugT, easeT, bsx, bsy; } GEOS;
+static void geo_carry(UObj *o, GEOS *g, bool on) {      // GeoControl.Getter's end / OnEnable: trigger + no gravity, or back
+    if (on) { g->g0 = o->rb.g; o->rb.g = 0; } else o->rb.g = g->g0;
+    if (g->box >= 0 && g->box < o->ncol) o->col[g->box].trig = on;
+}
 static void geo_update(UObj *o, UComp *c, float dt) {
     GEOS *g = c->st; if (!g) { g = calloc(1, sizeof *g); c->st = g; }
+    if (!g->init) {
+        g->init = true; g->bug = 0; g->box = -1;
+        for (int i = 0; i < o->ncol; i++) if (o->col[i].t == COL_BOX && !o->col[i].trig) { g->box = i; break; }
+        game_getter_start(&g->getT);
+    }
+    if (g->bug != 2 && game_getter_step(&g->bug, &g->getT, &g->bugT, &g->easeT, &g->bsx, &g->bsy, dt) == 2) geo_carry(o, g, true);
+    if (g->bug == 2 && o->rb.has) game_getter_pull(uo_wx(o), uo_wy(o), &o->rb.vx, &o->rb.vy, dt);
     g->t += dt;
     int type = fi(c, "type", 0); JVal *sizes = jget(c->f, "sizes"), *sz = sizes ? jat(sizes, type) : NULL;
     if (!g->landed && o->rb.has && (o->rb.contacts & 1)) {
@@ -830,8 +842,18 @@ static void geo_update(UObj *o, UComp *c, float dt) {
         if (n > 0) { JVal *e = jat(ps, rand() % n); const char *a = e ? jstr(jget(e, "audio"), NULL) : NULL; if (a) snd = a; }
         sfx_play_pitch(snd, 0.7f, 0.95f + (rand() % 10) / 100.0f);
         g->t = 0; g->landed = false;
+        if (g->bug == 2) geo_carry(o, g, false);
+        g->init = false;
         if (o->rb.has) { o->rb.vx = o->rb.vy = 0; }
         uo_set_active(o, false);     // back to the pool
+    }
+}
+// the bug on a Geo object, which uo.c draws at screen (sx, sy), ppu pixels a unit
+void comps_geo_bug_draw(UObj *o, float sx, float sy, float ppu) {
+    for (int i = 0; i < o->ncomp; i++) if (o->comp[i].type == C_GEO && o->comp[i].st) {
+        GEOS *g = o->comp[i].st;
+        game_getter_draw(sx, sy, ppu, g->bug, g->bugT, g->easeT, g->bsx, g->bsy, g->t);
+        return;
     }
 }
 
@@ -868,7 +890,7 @@ void comp_update(UObj *o, UComp *c, float dt) {
                 if (fabsf(dx) < 20 && fabsf(dy) < 13) {
                     c->st = calloc(1, 1);
                     for (int k = 0; k < o->nfsm; k++) if (!o->fsm[k]->enabled) { o->fsm[k]->enabled = true; fsm_start(o->fsm[k]); }
-                    if (o->an.has && !o->an.playing && o->an.clip >= 0) { o->an.playing = true; }
+                    if (o->an.has && !o->an.playing && o->an.clip >= 0) { o->an.playing = true; o->an.still = false; }
                 }
             }
             break;
