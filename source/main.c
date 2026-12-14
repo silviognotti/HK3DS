@@ -108,6 +108,8 @@ int main(int argc, char **argv) {
       // full-colour set needs the whole 124 MB; with less, sprites and backgrounds failed to load.
       g_lowmem = envGetLinearHeapSize() < (56u << 20);
       hk_log("%s 3DS, %s memory", n3ds ? "New" : "Old", g_lowmem ? "low" : "full"); }
+#else
+    g_lowmem = getenv("HK_LOWMEM") != NULL;      // tests: the Old 3DS's 16-bit sprite pages and leaner caches
 #endif
     audio_init();
     hk_log("audio ok");

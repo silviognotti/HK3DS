@@ -294,6 +294,10 @@ check "the Watcher's telescope plays its video, then the scene goes on" 'grep -q
 run stagvid "Crossroads_47 20 5" "140:;1:A;300:" HK_PDSTR="nextScene=Town" HK_LOADLEVEL="40:Cinematic_Stag_travel"
 check "the stag ride's video plays, a press skips it, and the ride ends in Dirtmouth" 'grep -q "^video: skipped" $W/stagvid/sdmc/3ds/hk3ds/log.txt && grep -q "enter_room(Town, door_stagExit)" $W/stagvid/log'
 else echo "SKIP cinematics (no romfs/video: tools/build_video.py)"; fi
+# Dung Defender's balls bounce off the floor and burst after their bounces (#36): GetCollision2dInfo gives the contact's
+# normal. Without it no bounce counted, so no ball burst: they piled up and sped up
+run dungdef "Waterways_05 70 8" "4000:" HK_GOD=1 HK_AUTOFIGHT=1 HK_UOTRACE="Dung Ball Large"
+check "Dung Defender's balls bounce and burst (no pile-up)" 'n=$(grep -c "Dung Ball Large/Ball Control: Init" $W/dungdef/log); b=$(grep -c "Dung Ball Large/Ball Control: .* -> Break" $W/dungdef/log); m=$(grep "^\[uo" $W/dungdef/log | awk "{print \$2}" | uniq -c | awk "{print \$1}" | sort -n | tail -1); [ "$n" -ge 3 ] && [ "$b" -ge $((n - 2)) ] && [ "${m:-9}" -le 3 ] && grep -q "Dung Ball Large/Ball Control: Check -> Bounce" $W/dungdef/log'
 run debris "Crossroads_ShamanTemple 96.6 7.5" "55:;3:DRIGHT;1:Y;420:" HK_GOD=1 HK_UOTRACE="Fungus Top Sh_Generic"
 check "broken pieces come to rest on the floor" 'grep -q "Breakable Torch Breakable broken" $W/debris/log && python3 - "$W/debris/log" <<"PY"
 import re, sys

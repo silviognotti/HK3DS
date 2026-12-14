@@ -44,6 +44,7 @@ typedef struct {
     bool has, kin, sim;
     float g, vx, vy;
     int contacts, prevContacts;  // terrain contact sides (bits: 1 bottom, 2 top, 4 left, 8 right)
+    float colNx, colNy;          // the last terrain collision's contact normal (from the terrain towards the body)
     bool collidedThisStep;
     float angVel;
     float pvx, pvy;              // velocity before the last step's collisions

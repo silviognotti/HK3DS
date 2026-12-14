@@ -1400,7 +1400,19 @@ void act_enter(Fsm *f, FsmAct *a) {
             if (g->rb.has) { g->rb.vx = frand(PF("speedMinX", 0), PF("speedMaxX", 0)); g->rb.vy = frand(PF("speedMinY", 0), PF("speedMaxY", 0)); }
         }
         FIN(); break; }
-    case A_GetCollision2dInfo: FIN(); break;
+    // the collision that sent the state's event (Fsm.CollisionInfo): the owner's last terrain contact (uo.c body_step).
+    // Its normal decides whether a Dung Defender ball bounces off the floor (and counts down to bursting) or turns at a
+    // wall: without it, its balls never burst and piled up (issue #36)
+    case A_GetCollision2dInfo: {
+        UObj *ow = f->owner;
+        if (ow && ow->rb.has) {
+            setv(VAR("contactNormal"), ow->rb.colNx, ow->rb.colNy, 0);
+            setf(VAR("relativeSpeed"), sqrtf(ow->rb.vx * ow->rb.vx + ow->rb.vy * ow->rb.vy));
+            setv(VAR("relativeVelocity"), -ow->rb.vx, -ow->rb.vy, 0);
+            setv(VAR("contactPoint"), uo_wx(ow) - ow->rb.colNx * 0.5f, uo_wy(ow) - ow->rb.colNy * 0.5f, 0);
+            seti(VAR("shapeCount"), 1);
+        }
+        FIN(); break; }
     /* --- animation --- */
     case A_Tk2dPlayAnimation: o = GO("gameObject"); if (o && o->an.has) uo_anim_play(o, PS("clipName", NULL), false); FIN(); break;
     case A_Tk2dPlayAnimationWithEvents: o = GO("gameObject");

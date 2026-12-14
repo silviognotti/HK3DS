@@ -60,7 +60,14 @@ Everything in those rooms runs the game's own scripts (PlayMaker state machines 
   Godhome...) now run as objects with their animation. Only the waterfalls: the game has some 18,000 animated sprites,
   far more than the 3DS could run.
 - These three change every room's pre-drawn art, so **updating draws every room again** (the `layers` and
-  `hd_layers` steps, the bulk of the update) and exports the waterfall rooms' objects again (`reobjects`).
+  `hd_layers` steps, the bulk of the update) and exports the waterfall rooms' objects again (`reobjects`). A build whose
+  art missed an earlier redraw gets it too: the Waterways' lake rooms buried in teal fog (issue #35) were v1.2.1's art,
+  before v1.2.2 fixed the turned transforms under their water (issue #24).
+- **Dung Defender's balls bounce and burst** (issue #36). Each ball bounces off the floor a set number of times and then
+  bursts, and turns back when it hits a wall. To tell which, its script reads the collision's contact normal
+  (GetCollision2dInfo), which the port didn't fill in. No bounce ever counted, so no ball burst: they piled up, kept
+  bouncing off the physics alone and sped up, and the fight was close to impossible. The same information now also
+  reaches the few other scripts that read it (nail corpses, Big Bees, a White Palace lift...).
 - **Gathering Swarm works** (issue #32). As in the game, 1 to 1.7 seconds after a coin drops a small bug flies down
   onto it, then carries it to the Knight, through walls, at up to 20 units a second. This works both for enemies' coins
   and for Geo objects (Geo rocks, chests), but not in the Colosseum or the Grubfather's room. The bug is a new sprite

@@ -1481,6 +1481,10 @@ static void body_step(UObj *o, float dt) {
     }
     if (rb->contacts) {
         bool enter = (rb->contacts & ~rb->prevContacts) != 0;
+        // the contact's normal, as Collision2D's points from the terrain towards the body: the side just touched, else
+        // the floor first (GetCollision2dInfo: a Dung Defender ball bounces off the floor when it's (0, 1), issue #36)
+        { int b = enter ? (rb->contacts & ~rb->prevContacts) : rb->contacts;
+          rb->colNx = (b & 1) || (b & 2) ? 0 : (b & 4) ? 1 : -1; rb->colNy = (b & 1) ? 1 : (b & 2) ? -1 : 0; }
         for (int k = 0; k < o->ncomp; k++) comp_collision(o, &o->comp[k], enter);
         act_collision_notify(o, enter ? 0 : 1);
     } else if (rb->prevContacts) act_collision_notify(o, 2);
