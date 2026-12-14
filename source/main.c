@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "gfx.h"
+#include "video.h"
 #include "audio.h"
 #include "patch.h"
 #include "game.h"
@@ -132,6 +133,7 @@ int main(int argc, char **argv) {
     menu_enter();
     float fade = 0;
     int pending = 0;
+    int introVideos = 0;        // 1: the Prologue video played, 2: the Intro, 3: done
     u64 last = osGetTime();
     while (aptMainLoop()) {
         u64 tFrame = svcGetSystemTick();
@@ -155,8 +157,16 @@ int main(int argc, char **argv) {
                 else if (want_prologue()) { prologue_start(); st = ST_PROLOGUE; }
                 else { game_new(); st = ST_GAME; }
             }
+        } else if (video_active()) {
+            video_update(dt, down);         // a cinematic: the game waits (issue #33)
         } else if (st == ST_PROLOGUE) {
-            if (prologue_update(dt, down)) { game_new(); st = ST_GAME; }
+            // the opening's videos follow the prologue's text (Opening_Sequence: Excerpt, Prologue, Intro), then a new game
+            if (introVideos == 1) { introVideos = 2; if (!video_play("Intro", NULL, NULL)) introVideos = 3; }
+            else if (introVideos >= 2) { introVideos = 0; game_new(); st = ST_GAME; }
+            else if (prologue_update(dt, down)) {
+                introVideos = 1;
+                if (!video_play("Prologue", NULL, NULL)) { introVideos = 0; game_new(); st = ST_GAME; }
+            }
         } else {
             if (game_update(dt, down, held, up, cp) == 1) { game_end(); st = ST_MENU; menu_enter(); }
         }
@@ -165,14 +175,15 @@ int main(int argc, char **argv) {
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
         { extern void assets_fonts_gc(void); assets_fonts_gc(); }     // fonts of a language switched away from: no frame uses them now
         u64 tBeg = svcGetSystemTick();
-        { extern u32 game_clear_color(void); C2D_TargetClear(top, st == ST_GAME ? game_clear_color() : C2D_Color32(0, 0, 0, 255)); }
+        { extern u32 game_clear_color(void); C2D_TargetClear(top, st == ST_GAME && !video_active() ? game_clear_color() : C2D_Color32(0, 0, 0, 255)); }
         C2D_SceneBegin(top);
         gfx_tint_mode(false);
-        if (st == ST_GAME) game_draw_top(); else if (st == ST_PROLOGUE) prologue_draw_top(); else menu_draw_top();
+        if (video_active()) video_draw_top();
+        else if (st == ST_GAME) game_draw_top(); else if (st == ST_PROLOGUE) { if (!introVideos) prologue_draw_top(); } else menu_draw_top();
         if (st == ST_FADE_TO_GAME) C2D_DrawRectSolid(0, 0, 1, TOP_W, TOP_H, C2D_Color32f(0, 0, 0, fade > 1 ? 1 : fade));
         C2D_TargetClear(bot, C2D_Color32(0, 0, 0, 255));
         C2D_SceneBegin(bot);
-        if (st == ST_GAME) game_draw_bottom(); else if (st != ST_PROLOGUE) menu_draw_bottom();
+        if (video_active()) { } else if (st == ST_GAME) game_draw_bottom(); else if (st != ST_PROLOGUE) menu_draw_bottom();
         if (st == ST_FADE_TO_GAME) C2D_DrawRectSolid(0, 0, 1, BOT_W, BOT_H, C2D_Color32f(0, 0, 0, fade > 1 ? 1 : fade));
         u64 tDraw = svcGetSystemTick();
         C3D_FrameEnd(0);

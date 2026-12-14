@@ -365,9 +365,10 @@ def build(room, out_dir, S=16, wanted=None):
         B.SKIP_PATHS = [p for g, p, pers in MK.mask_roots(scene)]; B.MASKS_AT_RUNTIME = True
         # objects the runtime draws itself (enemies, NPCs, interactables: tools/build_objs.py writes data/uoroots/<room>.txt)
         ur = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'uoroots', f'{room}.txt')
-        if os.path.exists(ur): B.SKIP_PATHS += [l.strip() for l in open(ur) if l.strip()]
+        B.LIVE_ROOTS = [l.strip() for l in open(ur) if l.strip()] if os.path.exists(ur) else []
+        B.SKIP_PATHS += B.LIVE_ROOTS
         out, ent_items, _ = B.bake(scene, out_dir, room, S=S, bounds=(0, 0, W, H), preview=True)
-        B.SKIP_PATHS = []; B.MASKS_AT_RUNTIME = False
+        B.SKIP_PATHS = []; B.LIVE_ROOTS = []; B.MASKS_AT_RUNTIME = False
         ss = entity_images(ent_items, S)
         if ss.frames: ss.write(f'{out_dir}/{room}_ents.spr')
     music, amb, title = area_of(room)

@@ -13,7 +13,8 @@ for room in sys.argv[2:]:
     scene = BR.scene_path(room)
     B.SKIP_PATHS = [p for g, p, pers in MK.mask_roots(scene)]; B.MASKS_AT_RUNTIME = True
     ur = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'uoroots', f'{room}.txt')
-    if os.path.exists(ur): B.SKIP_PATHS += [l.strip() for l in open(ur) if l.strip()]
+    B.LIVE_ROOTS = [l.strip() for l in open(ur) if l.strip()] if os.path.exists(ur) else []
+    B.SKIP_PATHS += B.LIVE_ROOTS
     B.bake(scene, out_dir, room, S=16, bounds=(0, 0, W, H), preview=False)
-    B.SKIP_PATHS = []; B.MASKS_AT_RUNTIME = False
+    B.SKIP_PATHS = []; B.LIVE_ROOTS = []; B.MASKS_AT_RUNTIME = False
     print(room, 'layers ok', flush=True)

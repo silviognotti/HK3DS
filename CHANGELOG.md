@@ -35,7 +35,32 @@ Everything in those rooms runs the game's own scripts (PlayMaker state machines 
 - **Music**: each room's music and ambience follow the game's music cues and music regions.
 - Glow and light sprites are drawn with additive blending, like in the game.
 
-## v1.2.4: Gathering Swarm, Shrumal Ogre venom, and animated objects at rest
+## v1.2.4: cinematics, the terrain's black, objects that stay on their art, animated waterfalls, Gathering Swarm
+- **The cinematics play** (issue #33). HK3DS Setup converts the game's 16 videos from your copy (about 60 MB: 400 px
+  across, 24 frames a second, with their sound), and they play where the game plays them:
+  - the opening after the prologue's text (the Dreamers, then the Knight's arrival);
+  - the stag ride's tunnel run;
+  - Hornet at the City of Tears fountain, the Nailsmith's upgrade, the nailmasters, Salubra's blessing;
+  - the Dream Guardians' masks shattering, the Watcher's telescope and Mr Mushroom's last meeting;
+  - and the five endings, before their titles and the credits.
+  
+  A, B or START skips one. A build made before this update gets them with the update (the `videos` step, a minute
+  or two); until then, as before, they're skipped.
+- **The ground is solid black where the game shows it black** (issue #34). The game draws its terrain in chunks of 32
+  by 32 tiles, and sorts each chunk against each sprite by distance from the camera, so a chunk nearer than a fog sheet
+  or a drape behind it covers them with black. The port drew the terrain's black first, under everything on the
+  gameplay plane, so fog lay over the ground (under Ruins1_01's walkways), and drapes and hanging lamps showed past the
+  terrain's edge instead of being cut off by it. The bake now sorts them the same way.
+- **Objects stay on the art they sit on** (issue #28). Rooms are pre-drawn as a few layers, each scrolling at one speed
+  for its band of depths, while live objects scrolled by their own exact depth, so the two drifted apart as the camera
+  moved (the grubs in the Grubfather's room slid out of their eggs). The bake now notes which layer the art under each
+  object went into, and the object scrolls with that layer and draws just in front of it.
+- **Waterfalls flow** (issue #30). They flip through their frames with a Mecanim animation, which pre-drawn art can't
+  play, so they stood still. The waterfalls (369 of them in 39 rooms: the Fungal Wastes, the City, the Waterways,
+  Godhome...) now run as objects with their animation. Only the waterfalls: the game has some 18,000 animated sprites,
+  far more than the 3DS could run.
+- These three change every room's pre-drawn art, so **updating draws every room again** (the `layers` and
+  `hd_layers` steps, the bulk of the update) and exports the waterfall rooms' objects again (`reobjects`).
 - **Gathering Swarm works** (issue #32). As in the game, 1 to 1.7 seconds after a coin drops a small bug flies down
   onto it, then carries it to the Knight, through walls, at up to 20 units a second. This works both for enemies' coins
   and for Geo objects (Geo rocks, chests), but not in the Colosseum or the Grubfather's room. The bug is a new sprite

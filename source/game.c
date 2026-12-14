@@ -1,5 +1,6 @@
 // HK3DS gameplay: the Knight, enemies, room entities, HUD, camera, transitions.
 // Movement constants are the values serialized on the game's HeroController (Knight prefab).
+#include "video.h"
 #include "game.h"
 #include <ctype.h>
 #include <strings.h>
@@ -1020,13 +1021,27 @@ void gg_pantheon_start(int tier) {
 }
 void gg_pantheon_test(int t, int i) { gg_pantheon_start(t); panIdx = i; }
 static const char *pantheon_first(void) { if (!panTier) return NULL; panIdx = 0; return panScenes[0]; }
+// the stag ride's video (StagTunnelRun, 3.9 s) stands for the 3.5 s wait: once it's over, on to the station
+static void stag_video_done(void *a) { (void)a; if (stagTravelT > 0.02f) stagTravelT = 0.02f; }
+// Cinematic_MrMushroom (the last Mr Mushroom meeting): its video, its achievement, then the completion screen
+static void mrm_video_done(void *a) { (void)a; game_load_level("End_Game_Completion"); }
 void game_load_level(const char *name) {
-    if (name && !strcmp(name, "Cinematic_Stag_travel")) { stagTravelT = 3.5f; fade = 1; fadeTarget = 1; sfx_play("Stag_ambient_loop", 0.6f); }
+    if (name && !strcmp(name, "Cinematic_MrMushroom")) {
+        { extern void ach_award(const char *); ach_award("MR_MUSHROOM"); }
+        if (!video_play("MrMushroom", mrm_video_done, NULL)) mrm_video_done(NULL);
+        return;
+    }
+    if (name && !strcmp(name, "Cinematic_Stag_travel")) {
+        stagTravelT = 3.5f; fade = 1; fadeTarget = 1;
+        if (!video_play("StagTunnelRun", stag_video_done, NULL)) sfx_play("Stag_ambient_loop", 0.6f);
+    }
     else if (name && (!strncmp(name, "Cinematic_Ending", 16) || !strcmp(name, "End_Game_Completion") || !strcmp(name, "End_Credits"))) {
         endingT = 0.001f; snprintf(endingName, sizeof endingName, "%s", name); fade = 1; fadeTarget = 1;
         { char k[24] = "completedEndingA"; if (!strncmp(name, "Cinematic_Ending_", 17) && name[17] >= 'A' && name[17] <= 'E') k[15] = name[17]; pd_set_bool(k, true); }
         game_save_now();
         audio_play_stream(0, "title", true, 2.0f);
+        // the ending's cinematic first (Cinematic_Ending_X plays FinalX), then its title and the credits
+        if (!strncmp(name, "Cinematic_Ending_", 17) && name[17] >= 'A' && name[17] <= 'E') { char v[8] = "FinalA"; v[5] = name[17]; video_play(v, NULL, NULL); }
     }
 }
 static void ending_draw(void) {
@@ -1624,6 +1639,10 @@ static void shade_hit(void) {
 /* ---------------- geo & entities ---------------- */
 static void update_geo(float dt) {
 #ifdef __HOST__
+    { static int vt; vt++; const char *e = getenv("HK_PLAYVIDEO"); int at; char nm[32];     // "tick:Name": a cinematic (tests)
+      if (e && sscanf(e, "%d:%31s", &at, nm) == 2 && vt == at) video_play(nm, NULL, NULL);
+      e = getenv("HK_LOADLEVEL");          // "tick:Scene": LoadLevel (the stag ride, an ending...)
+      if (e && sscanf(e, "%d:%31s", &at, nm) == 2 && vt == at) game_load_level(nm); }
     { static int tick; tick++; const char *t = getenv("HK_DROPGEO");      // "tick small med large [dx]": test coins by the Knight
       int at, sm, md, lg; float dx = 1.5f; if (t && sscanf(t, "%d %d %d %d %f", &at, &sm, &md, &lg, &dx) >= 4 && tick == at) game_spawn_geo_sizes(P.x + dx, P.y + 1.5f, sm, md, lg);
       if (getenv("HK_GEOTRACE") && tick % 10 == 0) for (int i = 0; i < MAX_GEO; i++) if (G[i].alive) printf("[geo] t=%d #%d x=%.2f y=%.2f bug=%d hero=%.2f,%.2f\n", tick, i, G[i].x, G[i].y, G[i].bug, P.x, P.y); }

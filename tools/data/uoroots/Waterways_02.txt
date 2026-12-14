@@ -36,3 +36,19 @@ waterways_lamp
 Audio Play Once
 Superdash Splasher
 _SceneManager
+low_sluice 2 (1)/sluice_waterfall 10 (3)
+low_sluice 2 (1)/sluice_waterfall 10
+low_sluice 2 (1)/sluice_waterfall 10 (1)
+low_sluice 2 (1)/sluice_waterfall 10 (5)
+low_sluice 2 (1)/sluice_waterfall 10 (4)
+low_sluice 2 (1)/sluice_waterfall 10 (2)
+low_sluice 2/sluice_waterfall 10
+low_sluice 2/sluice_waterfall 10 (3)
+low_sluice 2/sluice_waterfall 10 (1)
+low_sluice 2/sluice_waterfall 10 (5)
+low_sluice 2/sluice_waterfall 10 (4)
+low_sluice 2/sluice_waterfall 10 (2)
+low_sluice 3/sluice_waterfall 10 (3)
+low_sluice 3/sluice_waterfall 10 (4)
+low_sluice 3/sluice_waterfall 10 (2)
+low_sluice 3/sluice_waterfall 10 (5)

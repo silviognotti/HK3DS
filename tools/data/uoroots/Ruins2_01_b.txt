@@ -28,3 +28,14 @@ Battle Scene
 Dream Gate Set Lock
 Dream Gate Set Lock (1)
 _SceneManager
+ruins_sluice/sluice_waterfall 2
+ruins_sluice/sluice_waterfall 7
+ruins_sluice/sluice_waterfall 4
+ruins_sluice/sluice_waterfall 10
+ruins_sluice/sluice_waterfall 9
+ruins_sluice/sluice_waterfall 3
+ruins_sluice/sluice_waterfall 6
+ruins_sluice/sluice_waterfall 8
+ruins_sluice/sluice_waterfall 5
+ruins_sluice/sluice_waterfall 3 (2)
+ruins_sluice/sluice_waterfall 3 (1)

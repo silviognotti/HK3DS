@@ -68,3 +68,29 @@ Dream Gate Set Lock
 Set Nailsmith Spared
 Ruins_Rain_Set
 _SceneManager
+_Scenery/big_ring 4/ruin_water_stream0005
+_Scenery/big_ring 6/ruin_water_stream0005
+GameObject (1)/big_ring 1/ruin_water_stream0005
+_Scenery/big_ring 3/ruin_water_stream0005
+_Scenery/ruins_sluice 1/sluice_waterfall 8
+_Scenery/ruins_sluice 1/sluice_waterfall 5
+_Scenery/ruins_sluice 1/sluice_waterfall 7
+_Scenery/ruins_sluice 1/sluice_waterfall 2
+_Scenery/ruins_sluice 1/sluice_waterfall 4
+_Scenery/ruins_sluice 1/sluice_waterfall 10
+_Scenery/ruins_sluice 1/sluice_waterfall 6
+_Scenery/ruins_sluice 1/sluice_waterfall 9
+_Scenery/ruins_sluice 1/sluice_waterfall 3
+GameObject (1)/big_ring 2/ruin_water_stream0008
+GameObject (1)/big_ring 2/ruin_water_stream0005
+_Scenery/big_ring 12/ruin_water_stream0005
+_Scenery/big_ring/ruin_water_stream0005
+_Scenery/ruins_sluice/sluice_waterfall 5
+_Scenery/ruins_sluice/sluice_waterfall 8
+_Scenery/ruins_sluice/sluice_waterfall 7
+_Scenery/ruins_sluice/sluice_waterfall 2
+_Scenery/ruins_sluice/sluice_waterfall 4
+_Scenery/ruins_sluice/sluice_waterfall 10
+_Scenery/ruins_sluice/sluice_waterfall 9
+_Scenery/ruins_sluice/sluice_waterfall 3
+_Scenery/ruins_sluice/sluice_waterfall 6

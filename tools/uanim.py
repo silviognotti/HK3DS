@@ -76,6 +76,24 @@ def find_clip(objname, sprite_guid):
     exact = [c for c in index() if norm(c['name']) == on]
     return exact[0] if len(exact) == 1 else None
 
+@functools.lru_cache(None)
+def controller_clip(ctrl_guid):
+    """The clip an Animator's controller starts with (its first layer's default state), when the export has the .meta
+    files to follow it by (AssetRipper exports from v1.1 on do); None otherwise"""
+    from hkcommon import metamap
+    p = metamap('AnimatorController').get(ctrl_guid) if ctrl_guid else None
+    if not p: return None
+    try: txt = open(p, encoding='utf-8', errors='replace').read()
+    except OSError: return None
+    docs = {m.group(1): m.group(2) for m in re.finditer(r'--- !u!\d+ &(\d+)\n(.*?)(?=\n--- !u!|\Z)', txt, re.S)}
+    sm = re.search(r'm_StateMachine: \{fileID: (\d+)\}', txt)
+    ds = re.search(r'm_DefaultState: \{fileID: (\d+)\}', docs.get(sm.group(1), '')) if sm else None
+    mo = re.search(r'm_Motion: \{fileID: \d+, guid: ([0-9a-f]+)', docs.get(ds.group(1), '')) if ds else None
+    cp = metamap('AnimationClip').get(mo.group(1)) if mo else None
+    if not cp: return None
+    try: return parse_clip(cp)
+    except Exception: return None
+
 def to_comp(clip):
     c = {'k': 'uan', 'len': clip['len'], 'loop': int(clip['loop']), 'cv': clip['cv']}
     if clip['spr']: c['spr'] = clip['spr']

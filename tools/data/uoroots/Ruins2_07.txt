@@ -17,3 +17,7 @@ Map Scene Region (1)
 GO UP Message
 station_pole/Stag_Pole_Tall_Break (2)
 _SceneManager
+spout stream/water_stream_intermittent0000 (1)
+spout stream/water_stream_intermittent0000 (2)
+spout stream/water_stream_intermittent0000
+spout stream/water_stream_intermittent0000 (3)

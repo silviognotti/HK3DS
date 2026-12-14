@@ -15,3 +15,10 @@ Battle Scene
 Dream Gate Set Lock
 Waterways_tank_anim
 _SceneManager
+low_sluice 3/sluice_waterfall 10 (6)
+low_sluice 3/sluice_waterfall 10 (7)
+low_sluice 3/sluice_waterfall 10 (2)
+low_sluice 3/sluice_waterfall 10 (5)
+low_sluice 3/sluice_waterfall 10 (3)
+low_sluice 3/sluice_waterfall 10 (4)
+low_sluice 3/sluice_waterfall 10 (8)

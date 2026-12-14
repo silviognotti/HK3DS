@@ -26,3 +26,26 @@ Fungus Mushroom 02 (1)
 _SceneManager
 Fluke Hermit State Manager
 new_mush_set_08/waterways_particles
+spout stream/water_stream_intermittent0000 (2)
+low_sluice 3/sluice_waterfall 10 (2)
+spout stream (3)/water_stream_intermittent0000
+low_sluice 3/sluice_waterfall 10 (3)
+spout stream (4)/water_stream_intermittent0000
+low_sluice 3/sluice_waterfall 10 (8)
+low_sluice 3/sluice_waterfall 10 (4)
+spout stream (5)/water_stream_intermittent0000
+low_sluice 3/sluice_waterfall 10 (9)
+low_sluice 3/sluice_waterfall 10 (6)
+spout stream (6)/water_stream_intermittent0000
+spout stream/water_stream_intermittent0000 (6)
+spout stream/water_stream_intermittent0000 (4)
+spout stream (7)/water_stream_intermittent0000
+spout stream/water_stream_intermittent0000
+spout stream (1)/water_stream_intermittent0000
+spout stream/water_stream_intermittent0000 (5)
+low_sluice 3/sluice_waterfall 10 (7)
+spout stream (2)/water_stream_intermittent0000
+low_sluice 3/sluice_waterfall 10 (10)
+spout stream/water_stream_intermittent0000 (3)
+spout stream/water_stream_intermittent0000 (1)
+low_sluice 3/sluice_waterfall 10 (5)

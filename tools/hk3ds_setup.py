@@ -567,16 +567,17 @@ def update_steps(old, new):
             std += [s for s in parts[0].split() if s not in ('-', 'all')]
             if len(parts) > 1: hd += [s for s in parts[1].split() if s != '-']
             # the room-limited steps redo only the rooms in their list: layers / hd_layers tools/data/relayer/<version>.txt,
-            # tkframes / hd_tkframes tools/data/tkframes/<version>.txt
+            # tkframes / hd_tkframes tools/data/tkframes/<version>.txt, reobjects / hd_reobjects tools/data/reobjects/...
             for st, lst in ROOM_STEPS.items():
                 rl = os.path.join(TOOLS, 'data', lst, f'{l[0]}.txt')
                 if os.path.isfile(rl) and st in l:
                     with open(rl, encoding='utf-8') as g:
                         UPDATE_ROOMS.setdefault(lst, set()).update(r.strip() for r in g if r.strip())
-    order = 'index lookups objects rooms install layers pack tkframes particles tables gamedata sprites text compile relink hd_copy hd_rooms hd_layers hd_objects hd_tkframes hd_gamedata hd_sprites hd_text hd_compile'.split()
+    order = 'index lookups objects reobjects rooms install layers pack tkframes particles tables gamedata sprites videos text compile relink hd_copy hd_rooms hd_reobjects hd_layers hd_objects hd_tkframes hd_gamedata hd_sprites hd_text hd_compile'.split()
     return full, sorted(set(std), key=order.index), sorted(set(hd), key=order.index)
 UPDATE_ROOMS = {}         # per room list (relayer, tkframes): the rooms the update's room-limited steps redo
-ROOM_STEPS = {'layers': 'relayer', 'hd_layers': 'relayer', 'tkframes': 'tkframes', 'hd_tkframes': 'tkframes'}
+ROOM_STEPS = {'layers': 'relayer', 'hd_layers': 'relayer', 'tkframes': 'tkframes', 'hd_tkframes': 'tkframes',
+              'reobjects': 'reobjects', 'hd_reobjects': 'reobjects'}
 
 
 def update_rooms_file(work, step='layers'):

@@ -30,3 +30,8 @@ Darkness Region (2)
 Superdash Splasher (1)
 Superdash Splasher
 _SceneManager
+low_sluice (2)/sluice_waterfall 10
+water_stream_intermittent0000 (1)
+low_sluice/sluice_waterfall 10
+water_stream_intermittent0000
+low_sluice (1)/sluice_waterfall 10

@@ -5,3 +5,7 @@ Boss Scene Controller
 GG_Arena_Prefab/Darkness Region
 _SceneManager
 Boss Scene Unlocker
+spout stream (1)/water_stream_intermittent0000
+spout stream/water_stream_intermittent0000 (1)
+spout stream/water_stream_intermittent0000
+spout stream/water_stream_intermittent0000 (2)

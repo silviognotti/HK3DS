@@ -28,3 +28,4 @@ fung_lamp3 (1)
 Dream Gate Set Lock
 fung_lamp2 (4)
 _SceneManager
+GameObject (2)/acid_waterfall10004

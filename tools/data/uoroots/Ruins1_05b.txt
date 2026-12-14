@@ -31,3 +31,12 @@ Audio Player Small Water
 _SceneManager
 _Scenery/room_light parent
 _Scenery/ruins_interior_particles
+_Scenery/mid_wall/big_ring 10/ruin_water_stream0005
+_Scenery/mid_wall 1/big_ring 10/ruin_water_stream0005
+_Scenery/ruins_sluice/sluice_waterfall 8
+_Scenery/mid_wall/big_ring 11/ruin_water_stream0005
+_Scenery/mid_wall 1/big_ring 11/ruin_water_stream0005
+_Scenery/ruins_sluice/sluice_waterfall 9
+_Scenery/mid_wall 1/big_ring 6/ruin_water_stream0005
+_Scenery/mid_wall/big_ring 6/ruin_water_stream0005
+_Scenery/ruins_sluice/sluice_waterfall 10

@@ -8,6 +8,7 @@ void audio_exit(void);
 void audio_play_stream(int slot, const char *name, bool loop, float fadeIn);
 void audio_stop_stream(int slot, float fadeOut);
 void audio_set_stream_volume(int slot, float v);
+const char *audio_stream_name(int slot);           // what plays in the slot (NULL: nothing)
 void audio_fade_stream(int slot, float v, float seconds);   // to volume v (0..1) over the given time; it keeps playing
 void audio_update(float dt);
 // one-shot effects (romfs:/sfx/<name>.pcm, 22050 Hz mono s16)

@@ -271,6 +271,29 @@ PY'
 # in the Crossroads stay closed (the empty first frame of Lift Door Open, the last of their default clip)
 run liftdoor "Crossroads_49:right1 -1 0" "60:" HK_UOTRACE="Door L"
 check "the locked City lift's doors look closed" 'grep -q "^    still 86588d65:Lift Door Close#6" $W/liftdoor/log'
+# the terrain's black hides the art just behind it where Unity's chunk sorting draws it over that art (#34): no fog over
+# the ground under Ruins1_01's walkway
+run blackfill "Ruins1_01 12 16" "200:" HK_SHOTS=400
+check "the ground under Ruins1_01's walkway is black (no fog over it)" 'python3 - "$W/blackfill/shots/f00400.png" <<"PY"
+import sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert("RGB").crop((0, 205, 400, 238))
+px = list(im.get_flattened_data() if hasattr(im, "get_flattened_data") else im.getdata()); sys.exit(0 if sum(sum(p) for p in px) / (3 * len(px)) < 6 else 1)
+PY'
+# a live object scrolls with the baked art it sits on (#28): the grubs in the Grubfather's room with their eggs' layer
+run anchor "Crossroads_38 6 5" "40:" HK_PD="grubsCollected=46" HK_UOTRACE="Grub Saved 11"
+check "a grub scrolls with its egg's layer" 'grep -q "^    srf=-1 pf=0.535 drawF=0.535" $W/anchor/log'
+# waterfalls run as objects, so their animation plays (#30)
+run waterfall "Fungus2_06 22 20" "100:" HK_UOTRACE="waterfall_v030000"
+check "the Fungal Wastes waterfalls animate" '[ "$(grep -o "^    srf=[0-9]*" $W/waterfall/log | sort -u | wc -l)" -ge 4 ]'
+# the cinematics (#33): the Watcher's telescope plays its video and the scene goes on (CINEMATIC END); the stag ride
+# plays the tunnel run, a press skips it, and the ride ends at the station either way
+if [ -f "${HK_ROMFS:-$H/romfs}/video/Telescope.hkv" ]; then
+run telescope "Ruins2_Watcher_Room 23.9 136.5" "200:;1:UP;30:;1:UP;900:"
+check "the Watcher's telescope plays its video, then the scene goes on" 'grep -q "^video Telescope:" $W/telescope/sdmc/3ds/hk3ds/log.txt && grep -q "^video: ended" $W/telescope/sdmc/3ds/hk3ds/log.txt && grep -q "Telescope Inspect/Conversation Control: Cinematic -> Can End" $W/telescope/log'
+run stagvid "Crossroads_47 20 5" "140:;1:A;300:" HK_PDSTR="nextScene=Town" HK_LOADLEVEL="40:Cinematic_Stag_travel"
+check "the stag ride's video plays, a press skips it, and the ride ends in Dirtmouth" 'grep -q "^video: skipped" $W/stagvid/sdmc/3ds/hk3ds/log.txt && grep -q "enter_room(Town, door_stagExit)" $W/stagvid/log'
+else echo "SKIP cinematics (no romfs/video: tools/build_video.py)"; fi
 run debris "Crossroads_ShamanTemple 96.6 7.5" "55:;3:DRIGHT;1:Y;420:" HK_GOD=1 HK_UOTRACE="Fungus Top Sh_Generic"
 check "broken pieces come to rest on the floor" 'grep -q "Breakable Torch Breakable broken" $W/debris/log && python3 - "$W/debris/log" <<"PY"
 import re, sys
@@ -365,9 +388,13 @@ check "the Nailsmith's door opens his hut" 'grep -q "enter_room(Room_nailsmith, 
 # (romfs/text/native_prefabs.txt): the Mantis Lords' challenge shows its prompt and starts the fight
 run mantis "Fungus2_15 30 7" "200:;1:UP;300:"
 check "the Mantis Lords' challenge prompt shows and starts the fight" 'grep -q "^\[prompt\] arrow prompt" $W/mantis/log && grep -q "Mantis Throne Main: Idle -> Music" $W/mantis/log'
-# a new game opens with the prologue (Opening_Sequence's 30.8 s), then King's Pass
-run prologue "" "1900:;100:" HK_PROLOGUE=1 HK_SHOTS=700,2130
-check "the prologue plays before King's Pass" 'grep -q "^\[prologue\] start" $W/prologue/log && [ -f $W/prologue/shots/f02130.png ] && grep -q "enter_room(Tutorial_01" $W/prologue/log'
+# a new game opens with the prologue (Opening_Sequence's 30.8 s), its two videos where the build has them (Prologue
+# 30.2 s, Intro 38.1 s), then King's Pass
+run prologue "" "6100:;100:" HK_PROLOGUE=1 HK_SHOTS=700,6330
+check "the prologue plays before King's Pass" 'grep -q "^\[prologue\] start" $W/prologue/log && [ -f $W/prologue/shots/f06330.png ] && grep -q "enter_room(Tutorial_01" $W/prologue/log'
+if [ -f "${HK_ROMFS:-$H/romfs}/video/Intro.hkv" ]; then
+check "the opening's videos play after the prologue (the Dreamers, then the Knight's arrival)" 'grep -q "^video Prologue:" $W/prologue/sdmc/3ds/hk3ds/log.txt && grep -q "^video Intro:" $W/prologue/sdmc/3ds/hk3ds/log.txt && [ "$(grep -c "^video: ended" $W/prologue/sdmc/3ds/hk3ds/log.txt)" = 2 ]'
+fi
 # the Shade: after a death soul is capped at 66 (soul limiter); beating it gives the Geo back and lifts the cap
 run shade "Town 70 11.4" "60:;1:Y;300:" HK_SHADE="1.3 230 1" HK_SOUL=99
 check "the soul limiter caps soul at 66 while the Shade lives" 'grep -q "^\[soul\] limiter on, soul 66" $W/shade/log'

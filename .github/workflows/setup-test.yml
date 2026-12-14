@@ -93,6 +93,7 @@ jobs:
           install -m755 /tmp/ctr/makerom/bin/makerom /tmp/bt/output/linux-x86_64/bannertool /usr/local/bin/
       - name: The code (.cia and .3dsx)
         run: |
+          dkp-pacman -S --noconfirm --needed 3ds-libjpeg-turbo      # the cinematics' JPEG frames (source/video.c)
           python3 tools/make_icons.py .
           make -j4 && make cia
           make HD=1 -j4 && make HD=1 cia

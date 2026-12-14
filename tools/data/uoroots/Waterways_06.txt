@@ -19,3 +19,31 @@ waterways_lamp
 waterways_lamp (1)
 superdash_crystal_spot/crystals
 _SceneManager
+spout stream (1)/water_stream_intermittent0000 (1)
+spout stream (7)/water_stream_intermittent0000
+spout stream (8)/water_stream_intermittent0000 (5)
+spout stream (8)/water_stream_intermittent0000
+spout stream (2)/water_stream_intermittent0000
+low_simple_sluice/sluice_waterfall 10 (1)
+spout stream/water_stream_intermittent0000 (1)
+spout stream (4)/water_stream_intermittent0000
+low_simple_sluice (2)/sluice_waterfall 10
+low_simple_sluice/sluice_waterfall 10
+spout stream (5)/water_stream_intermittent0000
+spout stream (1)/water_stream_intermittent0000
+spout stream (8)/water_stream_intermittent0000 (6)
+spout stream (8)/water_stream_intermittent0000 (7)
+water_stream_intermittent0000 (1)
+spout stream/water_stream_intermittent0000
+spout stream (7)/water_stream_intermittent0000 (1)
+spout stream (9)/water_stream_intermittent0000
+spout stream (7)/water_stream_intermittent0000 (2)
+spout stream (8)/water_stream_intermittent0000 (9)
+spout stream (8)/water_stream_intermittent0000 (8)
+spout stream (3)/water_stream_intermittent0000 (1)
+spout stream (2)/water_stream_intermittent0000 (1)
+spout stream (6)/water_stream_intermittent0000
+low_simple_sluice (1)/sluice_waterfall 10
+spout stream (8)/water_stream_intermittent0000 (1)
+spout stream (8)/water_stream_intermittent0000 (2)
+spout stream (3)/water_stream_intermittent0000

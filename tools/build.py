@@ -33,7 +33,7 @@ from concurrent.futures import ThreadPoolExecutor
 STEPS = 'check index lookups objects rooms install pack particles tables gamedata text compile'.split()
 HDSTEPS = 'hd_copy hd_rooms hd_objects hd_gamedata hd_text hd_compile'.split()
 # for updates only (--only, with --rooms): a full build's rooms / hd_rooms steps already do what these do
-UPDSTEPS = 'layers hd_layers tkframes hd_tkframes sprites hd_sprites'.split()
+UPDSTEPS = 'reobjects hd_reobjects layers hd_layers tkframes hd_tkframes sprites hd_sprites videos'.split()
 
 T = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 TOP = os.path.dirname(T)
@@ -456,7 +456,38 @@ def pack_one(r, log):
     # pack_objs.py writes a fresh <Room>.obj: these two have to run again after it, every time
     if not py(log, 'obj_particles.py', R, r): return False
     if os.path.isfile(f'{R}/rooms/{r}.obj') and not py(log, 'tk_colliders.py', f'{R}/rooms/{r}.obj'): return False
+    # the live objects' anchors the room's bake found (bake_scene.py anchors)
+    if os.path.isfile(f'{W}/rooms/{r}.anc') and not py(log, 'anchors.py', f'{R}/rooms', f'{W}/rooms', r): return False
     return True
+
+
+def same_file(a, b):
+    try: return os.path.samefile(a, b)
+    except OSError: return False
+
+
+def hd_sync(r, exts=('.obj', '_pto.spr')):
+    """romfs_hd/ takes these files of a room from romfs/ again where it has its own copy (a drive without hard links)"""
+    for e in exts:
+        s, d = f'{R}/rooms/{r}{e}', f'{RH}/rooms/{r}{e}'
+        if not os.path.isfile(s) or same_file(s, d): continue
+        rm(d)
+        try: os.link(s, d)
+        except OSError: cp(s, d)
+
+
+def reobjects_one(r, log):
+    """update: a room's live objects exported and packed again (rooms whose scenery became objects: the waterfalls)"""
+    return py(log, 'build_objs.py', f'{W}/obj', r) and pack_one(r, log)
+
+
+def hd_reobjects_one(r, log):
+    hd_sync(r)
+    return py(log, 'pack_objs_hd.py', R, RH, r)
+
+
+def step_reobjects(log): return run_rooms('reobjects', log, reobjects_one)
+def step_hd_reobjects(log): return run_rooms('hd_reobjects', log, hd_reobjects_one)
 
 
 def step_pack(log):
@@ -506,6 +537,7 @@ def step_gamedata(log):
     cp(lookup('music_cues.txt'), f'{X}/music_cues.txt')
     cp(lookup('native_prefabs.txt'), f'{X}/native_prefabs.txt')
     return (stage('music (the longest part of this step)') and py(log, 'build_music.py', f'{R}/music')
+            and stage('cinematics') and py(log, 'build_video.py', R)
             and stage('sound effects') and py(log, 'code_sfx.py', R, f'{TOP}/source')
             and py(log, 'zwrap.py', *[f'{G}/{n}.spr' for n in ('knight', 'enemies', 'hud', 'ui', 'dialog', 'font_text',
                                                                'font_menu', 'font_big', 'stagmenu', 'font_text_ru',
@@ -584,6 +616,9 @@ def hd_room(r, log):
     if not os.path.isfile(L): return True
     if not (py(log, 'lyr_v2.py', L) and py(log, 'zwrap.py', L) and py(log, 'lyr_solidify.py', L)): return False
     rm(f'{RH}/rooms/{r}.lyr'); cp(L, f'{RH}/rooms/{r}.lyr')
+    # the anchors this bake found, into the HD .obj (the standard one's, where it's a link: the same anchors)
+    if os.path.isfile(f'{W}/rooms_hd/{r}.anc') and os.path.isfile(f'{RH}/rooms/{r}.obj') and \
+            not py(log, 'anchors.py', f'{RH}/rooms', f'{W}/rooms_hd', r): return False
     return True
 
 
@@ -597,7 +632,8 @@ def layers_one(r, log):
     L, RL = f'{W}/rooms/{r}.lyr', f'{R}/rooms/{r}.lyr'
     if not os.path.isfile(L): return True
     rm(RL); cp(L, RL)
-    return py(log, 'lyr_v2.py', RL) and py(log, 'zwrap.py', RL) and py(log, 'lyr_solidify.py', RL)
+    return py(log, 'lyr_v2.py', RL) and py(log, 'zwrap.py', RL) and py(log, 'lyr_solidify.py', RL) and \
+        (not os.path.isfile(f'{W}/rooms/{r}.anc') or py(log, 'anchors.py', f'{R}/rooms', f'{W}/rooms', r))
 
 
 def tkframes_one(rr, r, log):
@@ -614,6 +650,11 @@ def step_sprites(log):
         return False
     rm(f'{R}/gfx/enemies.spr'); cp(f'{d}/enemies.spr', f'{R}/gfx/enemies.spr')
     return True
+
+
+def step_videos(log):
+    """update: the game's cinematics (romfs/video, their sound in romfs/music); the HD build links them"""
+    return stage('cinematics') and py(log, 'build_video.py', R)
 
 
 def step_hd_sprites(log):

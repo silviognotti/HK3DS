@@ -24,3 +24,4 @@ Dream Gate Set Lock
 Audio Waterfall Large (1)
 Acid Tear
 _SceneManager
+low_sluice/sluice_waterfall 10

@@ -28,3 +28,16 @@ _SceneManager
 deep_east_break_wall
 outskirts_drop_particles/default_particles
 outskirts_drop_particles/outskirts_particles
+spout stream (1)/water_stream_intermittent0000
+spout stream (3)/water_stream_intermittent0000
+spout stream (2)/water_stream_intermittent0000
+spout stream/water_stream_intermittent0000
+ruins_sluice/sluice_waterfall 5
+ruins_sluice/sluice_waterfall 8
+ruins_sluice/sluice_waterfall 7
+ruins_sluice/sluice_waterfall 2
+ruins_sluice/sluice_waterfall 10
+ruins_sluice/sluice_waterfall 4
+ruins_sluice/sluice_waterfall 9
+ruins_sluice/sluice_waterfall 3
+ruins_sluice/sluice_waterfall 6

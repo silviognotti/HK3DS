@@ -12,3 +12,7 @@ Surface Water Region
 Darkness Region
 right1
 Superdash Splasher
+spout stream (1)/water_stream_intermittent0000
+spout stream/water_stream_intermittent0000
+spout stream (1)/water_stream_intermittent0000 (1)
+spout stream (2)/water_stream_intermittent0000

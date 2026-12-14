@@ -311,7 +311,8 @@ class Exporter:
             if an:
                 import uanim
                 sg = next((c['sp'] for c in o['c'] if c.get('k') == 'sr'), None)
-                clip = uanim.find_clip(o['n'], sg)
+                # by what it animates; else the clip its controller starts with (two acid waterfall clips share sprites)
+                clip = uanim.find_clip(o['n'], sg) or uanim.controller_clip((an[0].get('m_Controller') or {}).get('guid'))
                 if clip and (clip['cv'] or clip['spr']):
                     o['c'].append(uanim.to_comp(clip))      # appended last: earlier component indices stay put
                     for t_, sgk in clip['spr']: self.sprites.add(sgk)
@@ -518,6 +519,23 @@ def found_tags(tree):
     walk(tree.get('fsms')); walk(tree.get('prefabs'))
     return tags
 
+# Waterfalls flip through their sprites with a Mecanim Animator. Baked into the room's art they stood still (issue #30):
+# they're run as objects instead, so their animation plays (their sprite clip: uanim.py). Only waterfalls: the game has
+# some 18,000 animated sprites (grass, lamp bugs, blobs...), more than the 3DS can run as objects
+ANIMATED_SCENERY = re.compile(r'(?i)waterfall|water_fall|water_stream')
+def animated_roots(doc):
+    import uanim
+    out = []
+    for gid, cl in doc.comps.items():
+        if gid not in doc.go2tr or not ANIMATED_SCENERY.search(str(doc.go[gid].get('m_Name', ''))): continue
+        an = [v for fid, t, v in cl if t == 'Animator' and int(v.get('m_Enabled', 1) or 0)]
+        sr = [v for fid, t, v in cl if t == 'SpriteRenderer' and int(v.get('m_Enabled', 1) or 0)]
+        if not (an and sr): continue
+        sg = (sr[0].get('m_Sprite') or {}).get('guid')
+        clip = uanim.find_clip(str(doc.go[gid]['m_Name']), sg) or uanim.controller_clip((an[0].get('m_Controller') or {}).get('guid'))
+        if clip and clip['spr'] and len(clip['spr']) > 1: out.append(gid)
+    return out
+
 def export_room(room, out, force=()):
     path = BR.scene_path(room)
     doc = Doc(path)
@@ -536,6 +554,7 @@ def export_room(room, out, force=()):
         extra = [r for r in extra if not any(q != r and doc_is_ancestor(doc, q, r) for q in extra)]
         # a new root may contain earlier roots: keep the outermost
         roots = [q for q in roots if not any(doc_is_ancestor(doc, r, q) for r in extra)] + extra
+        roots += [r for r in animated_roots(doc) if not any(doc_is_ancestor(doc, q, r) or q == r for q in roots)]
     if force:         # grouping objects scripts look up by name (see found_names below): they become roots over their children
         roots = [q for q in roots if not any(doc_is_ancestor(doc, f, q) for f in force)] + [f for f in force if f not in roots]
     tree = ex.export_tree(doc, roots)

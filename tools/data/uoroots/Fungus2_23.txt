@@ -33,3 +33,7 @@ Fungus Mushroom 02 (2)
 Waterways Gate
 Fungus Mushroom 03 (1)
 _SceneManager
+stream/water_stream_intermittent0000
+spout stream/water_stream_intermittent0000
+stream (2)/water_stream_intermittent0000
+stream (1)/water_stream_intermittent0000

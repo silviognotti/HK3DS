@@ -29,3 +29,18 @@ _Scenery/Ruins Trophy
 Window Collider
 Scene Blanker
 _SceneManager
+_Scenery/ruins_sluice (1)/sluice_waterfall 10
+_Scenery/ruind_fountain/fountain_new/ruin_water_stream0005 (4)
+_Scenery/big_ring (3)/ruin_water_stream0005
+_Scenery/ruins_sluice/sluice_waterfall 8
+_Scenery/ruins_sluice (1)/sluice_waterfall 8
+_Scenery/big_ring (2)/ruin_water_stream0005
+_Scenery/ruins_sluice (1)/sluice_waterfall 9
+_Scenery/big_ring (1)/ruin_water_stream0005
+_Scenery/ruins_sluice/sluice_waterfall 9
+_Scenery/ruind_fountain/fountain_new/ruin_water_stream0005 (3)
+_Scenery/ruind_fountain/fountain_new/ruin_water_stream0005 (1)
+_Scenery/ruind_fountain/fountain_new/ruin_water_stream0005 (5)
+_Scenery/big_ring/ruin_water_stream0005
+_Scenery/ruins_sluice/sluice_waterfall 10
+_Scenery/ruind_fountain/fountain_new/ruin_water_stream0005 (2)

@@ -159,6 +159,10 @@ static void apply_vol(Stream *s) {
     ndspChnSetMix(s->ch, mix);
 }
 
+const char *audio_stream_name(int slot) {
+    if (slot < 0 || slot > 1 || !streams[slot].active || streams[slot].stopping) return NULL;
+    return streams[slot].name;
+}
 void audio_play_stream(int slot, const char *name, bool loop, float fadeIn) {
     if (!ndspOk || slot < 0 || slot > 1) return;
     Stream *s = &streams[slot];

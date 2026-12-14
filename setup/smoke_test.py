@@ -208,11 +208,15 @@ try:
     # two versions with their own room lists: each step gets its own list, not both
     full, std, hds = S.update_steps('1.2.1', '1.2.4')
     rl, rt = S.update_rooms_file(tempfile.mkdtemp(), 'layers'), S.update_rooms_file(tempfile.mkdtemp(), 'hd_tkframes')
+    ro = S.update_rooms_file(tempfile.mkdtemp(), 'reobjects')
     with open(rl, encoding='utf-8') as f: nl = [l.strip() for l in f if l.strip()]
     with open(rt, encoding='utf-8') as f: nt = [l.strip() for l in f if l.strip()]
-    check('update 1.2.1 -> 1.2.4: layers and tkframes, each for its own rooms', not full and 'layers' in std and 'tkframes' in std and 'hd_tkframes' in hds
-          and len(nl) == len(S.UPDATE_ROOMS['relayer']) and len(nt) == len(S.UPDATE_ROOMS['tkframes']) and nt[0] == '_Knight' and 'Crossroads_49' in nt and 'Crossroads_49' not in nl,
-          f'{std} {hds} {len(nl)} {len(nt)}')
+    with open(ro, encoding='utf-8') as f: no = [l.strip() for l in f if l.strip()]
+    check('update 1.2.1 -> 1.2.4: layers, tkframes and reobjects, each for its own rooms, objects before art',
+          not full and std.index('reobjects') < std.index('layers') < std.index('tkframes') and hds.index('hd_reobjects') < hds.index('hd_layers')
+          and len(nl) == len(S.UPDATE_ROOMS['relayer']) and len(nt) == len(S.UPDATE_ROOMS['tkframes']) and nt[0] == '_Knight' and 'Crossroads_49' in nt
+          and 'Fungus2_06' in no and 'Crossroads_49' not in no and len(no) < len(nl),
+          f'{std} {hds} {len(nl)} {len(nt)} {len(no)}')
 except Exception as e:
     check('update steps', False, repr(e))
 

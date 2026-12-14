@@ -87,6 +87,7 @@ struct UObj {
     char name[40];
     UObj *parent, *child, *next;   // hierarchy (child = first child)
     float lx, ly, lz, sx, sy, rz;  // local transform (rz degrees)
+    float pf;                    // anchor: the parallax factor of the baked layer a scene root sits on (0: its own depth)
     int layer; char tag[24];
     // colliders: up to UO_MAX_COLS kept in the object (all but ten objects in the game), more on the heap (uo.c add_col):
     // Fungus2_21's and Queen's Station's thorn vines are 11 and 7 polygons on one object; past the 4th they had no hitbox

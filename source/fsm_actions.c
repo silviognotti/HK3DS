@@ -1,6 +1,7 @@
 // PlayMaker actions used by Hollow Knight's enemy FSMs, ported from the decompiled action sources
 // (HutongGames.PlayMaker.Actions in Assembly-CSharp). Each action keeps the original OnEnter / OnUpdate /
 // OnFixedUpdate / OnLateUpdate / OnExit split and its Finish() points.
+#include "video.h"
 #include "particles.h"
 #include "fsm.h"
 #include "dialogue.h"
@@ -781,12 +782,17 @@ static StaticVar *svar(const char *n, bool make) {
     StaticVar *v = &svars[nsvars++]; memset(v, 0, sizeof *v); snprintf(v->name, sizeof v->name, "%s", n); return v;
 }
 // Pre-rendered cutscenes (Hornet at the City of Tears fountain, the Nailsmith, the three nailmasters, Salubra's
-// blessing, the Dream Guardians): the port has no video player, and the script that starts one waits for CINEMATIC
-// END, which never came - the screen stayed blanked with no control, a freeze. A started video now reports itself
-// finished on the next frame (the game's CinematicPlayer, a global object, isn't in the port either).
+// blessing, the Dream Guardians, the Watcher's telescope): the script that starts one (the scene's CinematicPlayer)
+// waits for CINEMATIC END. The room's video plays (video.c; romfs/video/videos.txt names it), then that event goes out.
+// A build without the videos (or from before v1.2.4) reports it finished on the next frame, as before: without the
+// event the screen stayed blanked with no control.
+static void video_ended(void *f) { fsm_broadcast_delayed((Fsm *)f, "CINEMATIC END", 0.0f); }
 static bool video_call(Fsm *f, const char *fn) {
     if (!strcmp(fn, "TriggerStartVideo") || !strcmp(fn, "StartVideo")) {
-        hk_log("cinematic: no video player, skipped (%s)", f && f->owner ? f->owner->name : "?");
+        const char *v = video_for_scene(uo_room_name());
+        char name[32] = ""; if (v) sscanf(v, "%31s", name);
+        if (name[0] && video_play(name, video_ended, f)) return true;
+        hk_log("cinematic: no video, skipped (%s)", f && f->owner ? f->owner->name : "?");
         fsm_broadcast_delayed(f, "CINEMATIC END", 0.0f);
         return true;
     }

@@ -39,3 +39,10 @@ waterways_break_pipe_sphere (2)
 waterways_break_pipe_sphere
 GG_Breakable_Junk_Pile_gold
 GG_Breakable_Junk_Pile_red
+spout stream (1)/water_stream_intermittent0000 (1)
+spout stream (1)/water_stream_intermittent0000
+waterfall_base
+spout stream/water_stream_intermittent0000 (1)
+spout stream/water_stream_intermittent0000
+spout stream (1)/water_stream_intermittent0000 (3)
+spout stream (1)/water_stream_intermittent0000 (2)

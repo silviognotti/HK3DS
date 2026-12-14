@@ -32,3 +32,43 @@ _Scenery/waterways_manhole_open
 Superdash Splasher
 Superdash Splasher (1)
 _SceneManager
+_Scenery/low_sluice (4)/sluice_waterfall 10 (2)
+_Scenery/low_sluice (6)/sluice_waterfall 10 (1)
+_Scenery/spout stream (3)/water_stream_intermittent0000
+_Scenery/spout stream (5)/water_stream_intermittent0000
+_Scenery/low_sluice (2)/sluice_waterfall 10 (2)
+_Scenery/spout stream (7)/water_stream_intermittent0000
+_Scenery/low_sluice (5)/sluice_waterfall 10
+_Scenery/low_sluice/sluice_waterfall 10
+_Scenery/low_sluice (1)/sluice_waterfall 10
+_Scenery/low_sluice (7)/sluice_waterfall 10 (2)
+_Scenery/low_sluice (5)/sluice_waterfall 10 (1)
+_Scenery/spout stream (2)/water_stream_intermittent0000
+_Scenery/low_sluice (5)/sluice_waterfall 10 (3)
+_Scenery/low_sluice (2)/sluice_waterfall 10 (4)
+_Scenery/low_sluice (7)/sluice_waterfall 10 (3)
+_Scenery/low_sluice (6)/sluice_waterfall 10 (3)
+_Scenery/low_sluice (3)/sluice_waterfall 10
+_Scenery/low_sluice (7)/sluice_waterfall 10
+_Scenery/low_sluice (3)/sluice_waterfall 10 (1)
+_Scenery/spout stream (1)/water_stream_intermittent0000
+_Scenery/low_sluice (6)/sluice_waterfall 10
+_Scenery/spout stream (8)/water_stream_intermittent0000
+_Scenery/low_sluice (3)/sluice_waterfall 10 (2)
+_Scenery/low_sluice (1)/sluice_waterfall 10 (2)
+_Scenery/spout stream (4)/water_stream_intermittent0000
+_Scenery/low_sluice (4)/sluice_waterfall 10
+_Scenery/spout stream (9)/water_stream_intermittent0000
+_Scenery/spout stream (6)/water_stream_intermittent0000
+_Scenery/low_sluice (2)/sluice_waterfall 10 (3)
+_Scenery/spout stream (10)/water_stream_intermittent0000
+_Scenery/low_sluice (3)/sluice_waterfall 10 (3)
+_Scenery/spout stream (7)/water_stream_intermittent0000 (1)
+_Scenery/low_sluice (4)/sluice_waterfall 10 (1)
+_Scenery/low_sluice (6)/sluice_waterfall 10 (2)
+_Scenery/low_sluice (7)/sluice_waterfall 10 (1)
+_Scenery/low_sluice (1)/sluice_waterfall 10 (1)
+_Scenery/low_sluice (2)/sluice_waterfall 10
+_Scenery/low_sluice (4)/sluice_waterfall 10 (3)
+_Scenery/low_sluice (5)/sluice_waterfall 10 (2)
+_Scenery/low_sluice (2)/sluice_waterfall 10 (1)

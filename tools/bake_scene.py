@@ -280,6 +280,7 @@ def tight_mask(sp, im, offx, offy, pivx, pivy, ppu):
 
 MASKS_AT_RUNTIME = False
 SKIP_PATHS = []        # object paths left out of the bake (secret masks, drawn and faded at runtime)
+LIVE_ROOTS = []        # the objects the runtime draws (data/uoroots/<room>.txt, in the .obj's order): anchored (anchors)
 
 def collect(scene_path, exclude=()):
     objs = load_yaml_docs(scene_path)
@@ -337,6 +338,7 @@ def collect(scene_path, exclude=()):
 # the plane, before the rest.
 TILE_SORT_Z = 1.0
 BAKE_TILEMAP = os.environ.get('BAKE_TILEMAP', '1') == '1'
+OCCLUDE = os.environ.get('BAKE_OCCLUDE', '1') == '1'     # the terrain's chunks hide the plane's art behind them (occlude)
 def tilemap_item(sc):
     import hk_extract_room as X
     # named 'TileMap Render Data', or after its scene's template ('Town-TileMap Render Data', 'Template-...'): missing those
@@ -346,14 +348,63 @@ def tilemap_item(sc):
     except SystemExit: return None
     g = np.array(grid, bool)
     if not g.any(): return None
-    ox = oy = 0.0
+    ox = oy = oz = 0.0; psx = psy = 32
     for t, v in sc.objs.values():
         if t == 'MonoBehaviour' and 'spriteCollectionKey' in v and 'layers' in v:
             gid = v['m_GameObject']['fileID']
-            if gid in sc.go2tr: w = sc.world(sc.go2tr[gid]); ox, oy = w['x'], w['y']
+            if gid in sc.go2tr: w = sc.world(sc.go2tr[gid]); ox, oy, oz = w['x'], w['y'], w['z']
+            psx, psy = int(v.get('partitionSizeX') or 32), int(v.get('partitionSizeY') or 32)
             break
+    # its chunks: tk2d renders the map in partitions of psx x psy tiles, one mesh each, whose bounds are its solid tiles
+    chunks = []
+    H, W = g.shape
+    for cy in range(0, H, psy):
+        for cx in range(0, W, psx):
+            sub = g[cy:cy + psy, cx:cx + psx]
+            if not sub.any(): continue
+            ys, xs = np.nonzero(sub)
+            chunks.append(dict(x0=cx, y0=cy, x1=cx + sub.shape[1], y1=cy + sub.shape[0],
+                               bx0=ox + cx + xs.min(), by0=oy + cy + ys.min(), bx1=ox + cx + xs.max() + 1, by1=oy + cy + ys.max() + 1))
     return dict(grid=g, sprite=None, W=dict(x=ox, y=oy, z=TILE_SORT_Z, a=0.0, sx=1.0, sy=1.0, names=['TileMap']), rgba=(0, 0, 0, 1),
-                add=False, lit=False, flipx=0, flipy=0, layer=0, order=0, ent=None, name='TileMap', path='TileMap Render Data', fsmd=False)
+                add=False, lit=False, flipx=0, flipy=0, layer=0, order=0, ent=None, name='TileMap', path='TileMap Render Data', fsmd=False,
+                chunks=chunks, zreal=oz)
+
+# The plane's art just behind the terrain (0 < z < 1: fog, drapes, hanging lamps) is drawn after the terrain's black in
+# the baked layer, but Unity sorts each terrain chunk against each sprite by distance from the camera (same sorting
+# layer and order: the farther first). A chunk whose centre is nearer the camera than the sprite's is drawn over it and
+# its black hides the sprite (Ruins1_01's fog over the ground under its walkways, its drapes past the terrain's edge:
+# issue #34). Here, for a camera centred on where sprite and chunk overlap, a sprite farther than the chunk loses its
+# pixels over that chunk's solid tiles, so the black drawn first shows there
+def occlude(it, img, left, top, Sx, tm):
+    if tm is None or not tm.get('chunks') or it.get('grid') is not None or it['layer'] != tm['layer'] or it['order'] != tm['order']:
+        return img
+    z = it['W']['z'] - tm['zreal']
+    if z <= 0: return img
+    k = Sx * XD
+    x0, x1 = left / k, (left + img.width) / k
+    y1, y0 = -top / Sx, -(top + img.height) / Sx
+    cxi, cyi = (x0 + x1) / 2, (y0 + y1) / 2
+    cover = []
+    for c in tm['chunks']:
+        ix0, ix1 = max(x0, c['bx0']), min(x1, c['bx1']); iy0, iy1 = max(y0, c['by0']), min(y1, c['by1'])
+        if ix1 <= ix0 or iy1 <= iy0: continue
+        camx, camy = (ix0 + ix1) / 2, (iy0 + iy1) / 2
+        di = math.sqrt((cxi - camx) ** 2 + (cyi - camy) ** 2 + (CAM_D + it['W']['z']) ** 2)
+        dc = math.sqrt(((c['bx0'] + c['bx1']) / 2 - camx) ** 2 + ((c['by0'] + c['by1']) / 2 - camy) ** 2 + (CAM_D + tm['zreal']) ** 2)
+        if di > dc: cover.append(c)
+    if not cover: return img
+    g = tm['grid']; ox, oy = tm['W']['x'], tm['W']['y']
+    m = np.zeros(g.shape, bool)
+    for c in cover: m[c['y0']:c['y1'], c['x0']:c['x1']] = g[c['y0']:c['y1'], c['x0']:c['x1']]
+    tx = np.floor((left + np.arange(img.width) + 0.5) / k - ox).astype(int)
+    ty = np.floor(-(top + np.arange(img.height) + 0.5) / Sx - oy).astype(int)
+    okx = (tx >= 0) & (tx < g.shape[1]); oky = (ty >= 0) & (ty < g.shape[0])
+    hit = np.zeros((img.height, img.width), bool)
+    hit[np.ix_(oky, okx)] = m[np.ix_(ty[oky], tx[okx])]
+    if not hit.any(): return img
+    a = np.array(img.convert('RGBA'))
+    a[hit, 3] = 0
+    return Image.fromarray(a, 'RGBA')
 
 # HD art (HK_XD=2): layers with twice the texels across, for the 800x240 top screen. Every sprite is rendered from its
 # source texture straight at that width (not upscaled from the standard bake), so the extra columns are real detail
@@ -482,6 +533,7 @@ def bake(scene_path, out_dir, room, S=16, bounds=None, exclude=(), fmt=FMT_RGBA4
         if it['layer'] >= OVER_SORTING_LAYER: key = ('o', key)
         layers.setdefault(key, []).append(it)
     out = []
+    live = live_roots(sc) if LIVE_ROOTS else []; best = {}       # anchors: the live objects away from the plane
     def inner(k): return k[1] if isinstance(k, tuple) and k[0] == 'o' else k
     def kord(k):
         if inner(k) is not k: return 100 + kord(inner(k))      # over layers after all the others, far to near
@@ -521,17 +573,20 @@ def bake(scene_path, out_dir, room, S=16, bounds=None, exclude=(), fmt=FMT_RGBA4
         cans = {}      # 'tiles' the terrain, 'back' / 'front' soft (alpha), 'add' additive soft, 'addx' additive sharp
         cnt = collections.Counter()
         for it in layers[key]:
+            placed_item = None
             if it.get('grid') is not None: kind = 'tiles'
             elif SPLIT_ADDITIVE and it['add']: kind = 'add' if is_soft(it) else 'addx'
             elif far: kind = 'sharp'
             elif is_soft(it): kind = 'back' if it['W']['z'] > zmid else 'front'
             else: kind = 'sharp'
             if kind in ('sharp', 'addx', 'tiles'):
-                r = render_item(it, Sres, F); dims = (Ht, Wd); org = (lx0, ly0)
+                r = render_item(it, Sres, F); dims = (Ht, Wd); org = (lx0, ly0); Sx = Sres
             else:
-                r = render_item(it, Ss, F); dims = (sH, sW); org = (sx0, sy0)
+                r = render_item(it, Ss, F); dims = (sH, sW); org = (sx0, sy0); Sx = Ss
             if r is None: continue
             img, left, top = r
+            if ik == 1.0 and OCCLUDE: img = occlude(it, img, left, top, Sx, tm)
+            if live and ik not in (1.0, 1.0001) and not it['add']: anchor_test(live, best, F, it['W']['z'], img, left, top, Sx)
             if kind == 'sharp': composite(canv, 0, img, left, top, False, org)
             else:
                 if kind not in cans: cans[kind] = {0: np.zeros(dims + (4,), np.float32)}
@@ -580,8 +635,43 @@ def bake(scene_path, out_dir, room, S=16, bounds=None, exclude=(), fmt=FMT_RGBA4
             if 'tiles' not in L: L['tiles'], L['tx'], L['ty'], L['lf'] = encode_tiles(L['img'], fmt, L.get('soft'))
             if not preview: L['img'] = None
     write_layers(out_dir, room, out, S, fmt)
+    if LIVE_ROOTS: write_anchors(out_dir, room, {i: round(F, 5) for i, (dz, F) in best.items()})
     if preview: write_preview(out_dir, room, out, S, bounds)
     return out, ents, sc
+
+
+# A live object away from the gameplay plane (a grub in the Grubfather's room, a background machine) scrolls by its own
+# depth, but the art it sits on is baked into a layer that scrolls by its band's median depth: an object and its
+# backing drifted apart as the camera moved (a grub slid out of its egg: issue #28). Each such object is anchored to the
+# layer of the art right behind its position: the opaque baked sprite there nearest in depth, if one is close enough.
+# The runtime then scrolls it, and slots it among the layers, at that layer's factor (uo.c, "pf" in the .obj)
+ANCHOR_DZ = (2.0, 0.2)      # nearest art at most 2 units or 20% of the object's depth away
+def live_roots(sc):
+    """(ordinal, x, y, z, tolerance) of the live roots away from the plane"""
+    paths = {}
+    for tid in sc.tr:
+        try: W = sc.world(tid)
+        except Exception: continue
+        paths.setdefault('/'.join(W['names']), W)
+    out = []
+    for i, root in enumerate(LIVE_ROOTS):
+        W = paths.get(root)
+        if W is None or abs(W['z']) < 0.6: continue        # on the plane: it scrolls with it
+        out.append((i, W['x'], W['y'], W['z'], max(ANCHOR_DZ[0], ANCHOR_DZ[1] * abs(W['z']))))
+    return out
+
+def anchor_test(live, best, F, zi, img, left, top, Sx):
+    """best[i] = (depth difference, layer F) of the nearest opaque baked sprite under each live root so far"""
+    for i, x, y, z, tol in live:
+        dz = abs(zi - z)
+        if dz > tol or (i in best and dz >= best[i][0]): continue
+        u = int(x * F * Sx * XD - left); v = int(-y * F * Sx - top)
+        if not (0 <= u < img.width and 0 <= v < img.height): continue
+        if img.mode == 'RGBA' and img.getpixel((u, v))[3] < 80: continue
+        best[i] = (dz, F)
+
+def write_anchors(out_dir, room, res):
+    with open(os.path.join(out_dir, room + '.anc'), 'w') as f: json.dump({str(k): v for k, v in sorted(res.items())}, f)
 
 def dither4(arr):
     """Ordered dithering before 4-bit quantization to hide banding."""

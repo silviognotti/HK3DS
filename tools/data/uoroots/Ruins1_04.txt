@@ -43,3 +43,24 @@ blacksmith_hut_exterior
 _SceneManager
 _Scenery/fungal_wastes_particles
 _Scenery/ruins_interior_particles
+_Scenery/mid_wall/big_ring 11/ruin_water_stream0005
+_Scenery/ruins_sluice 1/sluice_waterfall 5
+_Scenery/ruins_sluice 1/sluice_waterfall 8
+_Scenery/ruins_sluice 1/sluice_waterfall 4
+_Scenery/ruins_sluice 1/sluice_waterfall 10
+_Scenery/ruins_sluice 1/sluice_waterfall 2
+_Scenery/ruins_sluice 1/sluice_waterfall 7
+_Scenery/ruins_sluice 1/sluice_waterfall 6
+_Scenery/ruins_sluice 1/sluice_waterfall 3
+_Scenery/ruins_sluice 1/sluice_waterfall 9
+_Scenery/mid_wall/big_ring 10/ruin_water_stream0005
+_Scenery/ruins_sluice/sluice_waterfall 2
+_Scenery/ruins_sluice/sluice_waterfall 7
+_Scenery/ruins_sluice/sluice_waterfall 4
+_Scenery/ruins_sluice/sluice_waterfall 10
+_Scenery/ruins_sluice/sluice_waterfall 6
+_Scenery/ruins_sluice/sluice_waterfall 9
+_Scenery/ruins_sluice/sluice_waterfall 3
+_Scenery/ruins_sluice/sluice_waterfall 8
+_Scenery/ruins_sluice/sluice_waterfall 5
+_Scenery/mid_wall/big_ring 6/ruin_water_stream0005

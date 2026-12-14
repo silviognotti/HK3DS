@@ -228,7 +228,7 @@ void uo_world(UObj *o) {
     o->wrz = p->wrz + ((p->wsx * p->wsy < 0) ? -o->rz : o->rz);
 }
 float uo_wx(UObj *o) { uo_world(o); return o->wx; }
-static float obj_z(UObj *o);
+static float obj_z(UObj *o); static float par_f(float z); static float draw_z(UObj *o);
 float uo_wz(UObj *o) { return obj_z(o); }
 void uo_set_world_z(UObj *o, float z) { o->lz = z - (o->parent ? obj_z(o->parent) : 0); }
 float uo_wy(UObj *o) { uo_world(o); return o->wy; }
@@ -892,6 +892,7 @@ static UObj *instantiate(int ti, bool isScene, float x, float y, float rz, UObj 
           o->overlay = !strcmp(o->name, "Beam Glow"); }
         o->lx = jnum(jget(jo, "x"), 0); o->ly = jnum(jget(jo, "y"), 0); o->lz = jnum(jget(jo, "z"), 0);
         o->sx = jnum(jget(jo, "sx"), 1); o->sy = jnum(jget(jo, "sy"), 1); o->rz = jnum(jget(jo, "rz"), 0);
+        o->pf = isScene ? jnum(jget(jo, "pf"), 0) : 0;
         o->activeSelf = jbool(jget(jo, "act"), true); o->layer = jint(jget(jo, "layer"), 0);
         JVal *tg = jget(jo, "tag"); if (tg && tg->t == J_STR) strncpy(o->tag, tg->s, 23);
         o->tmpl = isScene ? -1 : ti; o->lastSwing = -1; o->spawned = !isScene;
@@ -1713,6 +1714,7 @@ void uo_update(float dt) {
           fprintf(stderr, "[uo %d] %s pos=(%.2f,%.2f) v=(%.2f,%.2f) sx=%.2f act=%d contacts=%d clip=%s fr=%d box=(%.2f,%.2f..%.2f,%.2f) fsm=%s\n", uo_frame, o->name, uo_wx(o), uo_wy(o), o->rb.vx, o->rb.vy, o->sx, uo_active(o), o->rb.contacts,
                   o->an.clip >= 0 && SETOF(o) ? SETOF(o)->anims[o->an.clip].name : "-", o->an.frame, x0, y0, x1, y1, o->nfsm ? fsm_state_name(o->fsm[0]) : "-");
           if (o->an.has && o->an.still && o->an.stillClip >= 0) fprintf(stderr, "    still %s#%d\n", SETOF(o)->anims[o->an.stillClip].name, o->an.stillFrame);
+          { UObj *r = o; while (r->parent) r = r->parent; fprintf(stderr, "    srf=%d pf=%.3f drawF=%.3f\n", o->sr.frame, r->pf, par_f(draw_z(o))); }
           fprintf(stderr, "    rb has=%d sim=%d kin=%d g=%.2f fsms:", o->rb.has, o->rb.sim, o->rb.kin, o->rb.g);
           for (int q = 0; q < o->nfsm; q++) fprintf(stderr, " [%s:%s%s]", o->fsm[q]->name ? o->fsm[q]->name : "?", fsm_state_name(o->fsm[q]), o->fsm[q]->enabled ? "" : " off");
           fprintf(stderr, "\n");
@@ -1919,6 +1921,16 @@ static int draw_pass(UObj *o) {
     else o->pass = 1;
     return o->pass;
 }
+// the depth an object is drawn at: its own, or for one under an anchored root (tools/bake_scene.py anchors, issue #28)
+// the depth of the baked layer its root sits on, so it scrolls with that art and goes in just in front of it (its
+// children keep their order among themselves)
+static float draw_z(UObj *o) {
+    float z = obj_z(o);
+    UObj *r = o; while (r->parent) r = r->parent;
+    if (r->pf <= 0) return z;
+    float rz = obj_z(r);
+    return CAM_D / r->pf - CAM_D + (z - rz) * 0.01f;
+}
 static UObj *lastO[32]; static float lastZ[32]; static int lastN;
 static void build_draw_list(void) {
     static UObj *tmpO[UO_MAX_OBJS]; static float tmpZ[UO_MAX_OBJS]; int n = 0;
@@ -1929,7 +1941,7 @@ static void build_draw_list(void) {
         int ps = draw_pass(o);
         if (ps == 4) continue;
         if (ps == 3) { if (lastN < 32) { lastZ[lastN] = obj_z(o); lastO[lastN++] = o; } continue; }
-        tmpZ[n] = ps == 2 ? 0.0f : obj_z(o); tmpO[n] = o; n++;
+        tmpZ[n] = ps == 2 ? 0.0f : draw_z(o); tmpO[n] = o; n++;
     }
     for (int i = 0; i < n; i++) { dIdx[i] = i; dZ[i] = tmpZ[i]; }
     qsort(dIdx, n, sizeof(int), dcmp);

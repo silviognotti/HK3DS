@@ -38,3 +38,6 @@ brk_barrel_04 (3)
 brk_barrel_04 (2)
 big pipe/pipe_acid
 _SceneManager
+spout stream (2)/water_stream_intermittent0000
+spout stream (1)/water_stream_intermittent0000
+spout stream/water_stream_intermittent0000
