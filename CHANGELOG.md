@@ -35,6 +35,48 @@ Everything in those rooms runs the game's own scripts (PlayMaker state machines 
 - **Music**: each room's music and ambience follow the game's music cues and music regions.
 - Glow and light sprites are drawn with additive blending, like in the game.
 
+## v1.2.5: battle gates, lifts, spell pickups, Crystal Heart on walls, the shade's place, the whole map, remapping
+- **Arena gates open when their enemy dies** (issue #40, and Reddit reports). A fight with a single enemy, like the Soul
+  Twister on the City of Tears rooftop (Ruins1_09), waits for the enemy's death message, "KILLED", sent by the enemy's
+  HealthManager to the arena it names (`sendKilledToName` / `sendKilledToObject`, or set by a script). The port didn't
+  send it, so the gate stayed shut, and sitting on a bench and coming back brought another Soul Twister. The Colosseum's
+  cages rely on the same message to rise again once their enemy is dead. The arena also remembers it was cleared.
+- **Lifts move when you hit their lever** (City of Tears and Resting Grounds lifts). The lever only moves the lift
+  when the Knight is inside, which a small detector tells it by writing to the lever's script by name; it names
+  "Control Lever" while the lever's script is "Call Lever". The game (PlayMaker) then uses the object's first script, so
+  it works there; the port wrote nowhere. Scripts writing to another object's variables now fall back the same way.
+- **Picking up Desolate Dive or Howling Wraiths no longer freezes the game.** The item looks for its cutscene next to
+  it, under their shared parent (Soul Master's "Quake Real Parent", the Snail Shaman's "Scream Control"). Plain grouping
+  objects like those weren't exported, so the item was taken, the Knight lost control and nothing played. Scripts that
+  look up their parent or grandparent now get them (this also gives Godhome's Pure Vessel and Sly their arena markers).
+- **Crystal Heart works from walls** (issue #44). The wall charge checks the wall behind the Knight with two rays, which
+  turn with him; on a wall to his right they pointed away from it, so the charge stopped as it began. The charge also
+  didn't read whether the button was still held: once charged it launched by itself, and letting go early didn't
+  cancel it. Both now behave as in the game, on the ground too.
+- **The shade appears where the game puts it.** Rooms have "Shade Marker" spots, and the game puts the shade at the
+  one closest to where the Knight died (the Colosseum's waits outside it, the final boss's in the atrium). The port put
+  it where he fell: in boss arenas, in walls a hit had knocked him into, over pits. HK3DS Setup now reads the markers
+  from your copy of the game (927 of them in 286 rooms; the `markers` step, a minute). A shade an older version left
+  inside a wall moves to the nearest marker when you enter its room.
+- **Objects stay where they belong after a fight or a break** (issue #41). v1.2.4 lets objects scroll with the art
+  they sit on, but it applied that to everything under a group, including enemies and pieces that move: the Vengeflies
+  next to the stag station were drawn small and off their hitboxes, and debris and corpses drifted over the floor as
+  the camera moved. It now applies only to still things at the group's depth. Vengefly corpses and other pieces with
+  nothing moving them also stop sliding along the floor.
+- **The Hunter's Journal shows every creature the right way up.** The game's portrait atlases store some pictures
+  flipped or turned (Tiktik, Soul Master, Zote, the Hopper and some 20 others); they're now turned back (the `journal`
+  step, seconds).
+- **The whole map of Hallownest**: tap the map on the bottom screen to see every area you have a map of, joined up;
+  drag to move it, the - / + corners zoom, and another tap goes back to the current area.
+- **Remap Controls** (issue #43): Options > Remap Controls lists the nine actions with their buttons. Choose one, press
+  the new button, and the action that had it takes the old one. Reset Defaults puts the layout back; the button hints
+  follow the changes. Menus and dialogue keep A to confirm and B to go back.
+- **HK3DS Setup handles a moved or missing build folder** (issue #38). If the folder saved in `setup.json` is gone (its
+  drive letter changed, or the drive isn't connected), it says so and asks where the build is now, rather than
+  crashing (it could also hang looking for free space on a drive that isn't there).
+- Updating a v1.2.4 build exports and redraws the five rooms whose groups changed (Ruins1_24, Room_Fungus_Shaman,
+  Fungus2_21, GG_Hollow_Knight, GG_Sly), and runs the new `markers` and `journal` steps: a few minutes in all.
+
 ## v1.2.4: cinematics, the terrain's black, objects that stay on their art, animated waterfalls, Gathering Swarm
 - **The cinematics play** (issue #33). HK3DS Setup converts the game's 16 videos from your copy (about 60 MB: 400 px
   across, 24 frames a second, with their sound), and they play where the game plays them:

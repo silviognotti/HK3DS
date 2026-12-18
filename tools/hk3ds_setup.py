@@ -95,8 +95,12 @@ def gb(n): return f'{n / 1e9:.1f} GB'
 
 def free_space(path):
     p = os.path.abspath(path)
-    while not os.path.exists(p): p = os.path.dirname(p)
-    return shutil.disk_usage(p).free
+    while not os.path.exists(p):
+        q = os.path.dirname(p)
+        if q == p: return 0             # a drive that isn't there (E:\ once the build moved to F:, issue #38)
+        p = q
+    try: return shutil.disk_usage(p).free
+    except OSError: return 0
 
 
 _CAFFEINE = []
@@ -403,17 +407,38 @@ def fixed_drives():
     return res
 
 
+def work_usable(w):
+    """the folder exists, or can be made: its drive is there (issue #38: setup.json kept E:/HK3DS after the build moved
+    to F:, and making the folder on a drive that's gone crashed the setup)"""
+    if os.path.isdir(w): return True
+    try:
+        os.makedirs(w, exist_ok=True); return True
+    except OSError:
+        return False
+
+
 def choose_work(cfg, need):
-    if ARGS.get('work'): return os.path.abspath(ARGS['work'])
-    if cfg.get('work'): return cfg['work']
+    if ARGS.get('work'):
+        w = os.path.abspath(ARGS['work'])
+        if not work_usable(w): die(f"can't use {w} for the build (is its drive connected?)")
+        return w
+    old = cfg.get('work')
+    if old and os.path.isdir(old): return old
     if IS_WIN:
         drives = sorted(fixed_drives(), key=lambda d: -d[1])
         default = os.path.join(drives[0][0] if drives else 'C:\\', 'HK3DS')
     else:
         default = os.path.expanduser('~/HK3DS')
+    if old and os.path.isdir(os.path.splitdrive(os.path.abspath(old))[0] + os.sep if IS_WIN else os.path.dirname(old)):
+        default = old           # its drive is there: offer the same folder (deleted, or the setup stopped before making it)
+    if old:
+        out(f"The build folder from last time ({old}) isn't there any more (moved, or its drive isn't connected).")
+        out('Choose where it is now, or a new folder (the build starts over in a new one).')
     out(f'The export and the build need a folder with about {need} GB free. A short path is best (like C:\\HK3DS).')
     while True:
         w = os.path.abspath(ask('Folder for the build:', default))
+        if not work_usable(w):
+            out(f"  Can't make {w} (is that drive connected?)"); continue
         if ' ' in w and IS_WIN and not yes(f'  {w} has spaces in it. Use it anyway?', False): continue
         f = free_space(w)
         if f < need * 1e9 and not yes(f'  Only {gb(f)} free there (about {need} GB needed). Use it anyway?', False): continue
@@ -573,7 +598,7 @@ def update_steps(old, new):
                 if os.path.isfile(rl) and st in l:
                     with open(rl, encoding='utf-8') as g:
                         UPDATE_ROOMS.setdefault(lst, set()).update(r.strip() for r in g if r.strip())
-    order = 'index lookups objects reobjects rooms install layers pack tkframes particles tables gamedata sprites videos text compile relink hd_copy hd_rooms hd_reobjects hd_layers hd_objects hd_tkframes hd_gamedata hd_sprites hd_text hd_compile'.split()
+    order = 'index lookups objects reobjects rooms install layers pack tkframes particles tables gamedata sprites videos markers journal text compile relink hd_copy hd_rooms hd_reobjects hd_layers hd_objects hd_tkframes hd_gamedata hd_sprites hd_text hd_compile'.split()
     return full, sorted(set(std), key=order.index), sorted(set(hd), key=order.index)
 UPDATE_ROOMS = {}         # per room list (relayer, tkframes): the rooms the update's room-limited steps redo
 ROOM_STEPS = {'layers': 'relayer', 'hd_layers': 'relayer', 'tkframes': 'tkframes', 'hd_tkframes': 'tkframes',

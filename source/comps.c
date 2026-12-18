@@ -115,7 +115,8 @@ static void fg_update(UObj *o, UComp *c, float dt) {
 
 /* ================= HealthManager ================= */
 typedef struct { UObj *battleScene; int hp; bool isDead, specialDied, invincible, special, deathReset, damageOverride, preventInvEffect; int invDir, enemyType;
-                 float evasion; int geoS, geoM, geoL; float ex, ey; } HM;
+                 float evasion; int geoS, geoM, geoL; float ex, ey;
+                 UObj *sendKilledTo; char sendKilledToName[48]; } HM;
 
 static HM *hm_of(UObj *o) { UComp *c = uo_comp(o, C_HEALTH); return c ? (HM *)c->st : NULL; }
 bool hm_is_dead(UObj *o) { HM *h = hm_of(o); return h && h->isDead; }
@@ -182,12 +183,22 @@ bool hm_saved_dead(UObj *o) {
     UComp *pc = uo_comp(o, C_PBI); if (!pc) return false;
     char k[96]; pbi_key(o, pc, k, sizeof k); return pd_bool(k);
 }
+// HealthManager.Die: "KILLED" to sendKilledTo's FSMs - the object named by sendKilledToName (GameObject.Find, an active
+// object) or sendKilledToObject. A battle that waits for its enemy that way (the Soul Twister's in Ruins1_09, before
+// the Soul Sanctum) never heard it, and its gate stayed shut (issue #40)
+static void hm_send_killed(HM *h) {
+    UObj *t = h->sendKilledTo;
+    if (!t && h->sendKilledToName[0]) t = uo_find(h->sendKilledToName);
+    if (t) uo_send_event(t, "KILLED");
+}
+void hm_set_send_killed_to(UObj *o, UObj *t) { HM *h = hm_of(o); if (h && t) { h->sendKilledTo = t; h->sendKilledToName[0] = 0; } }
 void hm_die(UObj *o, float direction, AttackType type) {
     HM *h = hm_of(o); if (!h || h->isDead) return;
     uo_send_event(o, "ZERO HP");
-    if (h->special) { h->evasion = 0.2f; h->specialDied = true; hm_battle_scene_kill(h); return; }   // OnDeath still fires (boss scenes count it)
+    if (h->special) { h->evasion = 0.2f; h->specialDied = true; hm_battle_scene_kill(h); hm_send_killed(h); return; }   // OnDeath still fires (boss scenes count it)
     h->isDead = true;
     hm_battle_scene_kill(h);
+    hm_send_killed(h);
     { UComp *pc = uo_comp(o, C_PBI); if (pc && !fb(pc, "dontSave", false)) { char k[96]; pbi_key(o, pc, k, sizeof k); pd_set_bool(k, true); } }
     UComp *dh = uo_comp(o, C_DAMAGEHERO); if (dh && dh->st) *(int *)dh->st = 0;
     float x = uo_wx(o) + h->ex, y = uo_wy(o) + h->ey;
@@ -707,6 +718,10 @@ void comp_awake(UObj *o, UComp *c) {
             h->geoS = fi(c, "smallGeoDrops", 0); h->geoM = fi(c, "mediumGeoDrops", 0); h->geoL = fi(c, "largeGeoDrops", 0);
             JVal *eo = jget(c->f, "effectOrigin"); h->ex = (float)jnum(jget(eo, "x"), 0); h->ey = (float)jnum(jget(eo, "y"), 0);
             { JVal *bs = jget(c->f, "battleScene"), *bi = bs && bs->t == J_OBJ ? jget(bs, "o") : NULL; if (bi) h->battleScene = comps_tree_obj(o, jint(bi, -1)); }
+            { const char *kn = jstr(jget(c->f, "sendKilledToName"), NULL);
+              JVal *ko = jget(c->f, "sendKilledToObject"), *ki = ko && ko->t == J_OBJ ? jget(ko, "o") : NULL;
+              if (kn && kn[0]) snprintf(h->sendKilledToName, sizeof h->sendKilledToName, "%s", kn);
+              else if (ki) h->sendKilledTo = comps_tree_obj(o, jint(ki, -1)); }
             h->evasion = -1; break; }
         case C_RECOIL: { RC *r = calloc(1, sizeof(RC)); c->st = r;
             r->freezeInPlace = fb(c, "freezeInPlace", false); r->preventRecoilUp = fb(c, "preventRecoilUp", false);

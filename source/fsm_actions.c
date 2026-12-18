@@ -93,7 +93,7 @@ void uo_anim_set_callbacks(UObj *o, Fsm *f, const char *complete, const char *tr
     X(FlingObjectsFromGlobalPoolVel) X(GetFsmGameObject) X(SendTrigger2DEvent) \
     X(iTweenFadeTo) X(iTweenFadeFrom) \
     X(SendEnemyMessage) X(IdleBuzzV2) X(SetIsDead) X(AnimatorPlay) X(ChaseObjectGround) X(IdleBuzzV3) X(SpawnFromPool) X(GetHP) X(PreBuildTK2DSprites) X(SetHealthManagerReset) X(DistanceFlyV2) X(SetBoxColliderTrigger) X(Tk2dPlayAnimationV2) X(RandomFloatEither) X(GetYDistance) X(RandomlyFlipFloat) X(SendRandomEventV3) X(SpawnRandomObjectsOverTimeV2) X(CallStaticMethod) X(GetChildNum) X(ReflectAngle) X(FloatSignTest) X(BehaviourListAdd) X(BehaviourListRemove) X(GetRandomObject) X(GetColliderRange) X(FlingFlashingGeo) X(SetDreamNailConvo) X(GetMidPoint) X(TransformPoint) X(Vector3Add) X(SetVelocity2dIfFalse) X(SetLayer) X(SetBoxCollider2DSizeVector) X(CreatePoolObjects) X(SetColorRGBA) X(DistanceWalk) X(Tk2dSpriteTweenColor) X(AddForce2dAsAngle) X(ListenForRsDown) X(ListenForRsUp) X(DistanceFlySmooth) X(GameObjectCompareTag) X(CameraRepositionToHero) X(KeepFloatPositive) X(SelectRandomVector3) X(FaceAngleV2) X(GetPersistentBool) X(SetFsmColor) X(SendMessageByTag) X(Vector3Lerp) X(GetAngleBetweenPoints) X(PlayParticleEmitterInState) X(RunAway) X(GetFsmString) X(TranslateContinuous) X(EndGGBossScene) X(MoveLiftChain) X(StopLiftChain) X(GetIsDead) X(EnableFSM) X(SetRigidbodySimulated2D) X(SetCollider2dIsTrigger) X(GetHPEveryFrame) X(PreSpawnCorpse) X(EnemyPusherIgnore) X(AudioPlayRandomSingle) X(ShowGodfinderIcon) X(ShowBossChallengeUI) X(ShowBossDoorChallengeUI) X(GGCheckIfFirstBossScene) X(CheckGGBossLevel) X(GGWaitForBossSceneTransitionIn) \
-    X(TranslateV2) X(RandomWait) X(SetBattleScene) X(GetGrandparent) X(SetSpecialDeath) X(SetDamageOverride) X(FloatDivideV2) \
+    X(TranslateV2) X(RandomWait) X(SetBattleScene) X(SetSendKilledToObject) X(GetGrandparent) X(SetSpecialDeath) X(SetDamageOverride) X(FloatDivideV2) \
     X(CheckGeoCap) X(AnyKey) X(Vector3Compare) X(SendEventToRegisterV2) X(LerpTk2dSpriteColor) X(LineCast2d) X(GetNextChild) \
     X(FinishFSM) X(Tk2dSpriteSetId) X(SetSpawnJarContents) X(iTweenRotateBy) X(GameObjectHasChildren) X(GameObjectCompare) \
     X(SwitchOnPlatform)
@@ -284,10 +284,17 @@ static void send_target(Fsm *f, JVal *et, const char *e, float delay) {
     if (delay > 0) fsm_event_delayed_to(f, f, e, delay); else fsm_event(f, e);
 }
 
+// PlayMaker's Get/SetFsm* actions fall back to the object's first FSM when none has that name
+// (ActionHelpers.GetGameObjectFsm). The lifts rely on it: each lift's "Hero Check" writes to "Control Lever" while the
+// lever's FSM is "Call Lever", so without it the lever never knew the Knight was in the lift and never sent MOVE.
+// Our objects can carry FSMs of our own, so the fallback is the first FSM that has the variable
 static Fsm *fsm_of(Fsm *f, FsmAct *a) {
     UObj *go = GO("gameObject"); if (!go) return NULL;
     const char *fn = PS("fsmName", NULL);
-    return fsm_find_on(go, fn);
+    Fsm *t = fsm_find_on(go, fn); if (t) return t;
+    const char *vn = PS("variableName", NULL); if (!vn || !vn[0]) return NULL;
+    for (int i = 0; i < go->nfsm; i++) if (fsm_var(go->fsm[i], vn)) return go->fsm[i];
+    return NULL;
 }
 
 // transform helpers
@@ -1320,6 +1327,8 @@ void act_enter(Fsm *f, FsmAct *a) {
         if (a->t1 <= 0) { FIN(); ev(f, EV("finishEvent")); }
         break;
     case A_SetBattleScene: o = GO("target"); if (o) hm_set_battle_scene(o, GO("battleScene")); FIN(); break;
+    // the enemy reports its death ("KILLED") to killedObject: the Colosseum's waves, an Aspid mother's hatchlings
+    case A_SetSendKilledToObject: { extern void hm_set_send_killed_to(UObj *, UObj *); o = GO("target"); if (o) hm_set_send_killed_to(o, GO("killedObject")); FIN(); break; }
     case A_GetGrandparent: o = GO("gameObject"); setgo(VAR("storeResult"), o && o->parent ? o->parent->parent : NULL); FIN(); break;
     case A_SetSpecialDeath: o = GO("target"); if (o && !NONE("hasSpecialDeath")) hm_set_special(o, PB("hasSpecialDeath", false)); FIN(); break;
     case A_SetDamageOverride: o = GO("target"); if (o) hm_set_damage_override(o, PB("damageOverride", false)); FIN(); break;
@@ -1641,6 +1650,9 @@ void act_enter(Fsm *f, FsmAct *a) {
     case A_ListenForUp: case A_ListenForDown: case A_ListenForLeft: case A_ListenForRight: case A_ListenForJump:
     case A_ListenForAttack: case A_ListenForCast: case A_ListenForDash: case A_ListenForMenuSubmit: case A_ListenForMenuCancel:
     case A_ListenForDreamNail: case A_ListenForQuickMap: case A_ListenForInventory: case A_ListenForSuperdash:
+        // (the game's ListenForSuperdash looks at the button from the next frame on: checked on entry, a press that
+        // couldn't start a Crystal Heart sent the FSM round Inactive -> Can Superdash? -> Inactive until the loop limit)
+        if (a->type == A_ListenForSuperdash) { a->b0 = gin.superDashH; break; }
         act_update(f, a, 0);
         if (PB("stateEntryOnly", false)) FIN();
         break;
@@ -2066,7 +2078,12 @@ void act_update(Fsm *f, FsmAct *a, float dt) {
         pvec(f, a, "fromPosition", &x, &y, &z);
         if (from) { x += uo_wx(from); y += uo_wy(from); }
         pvec(f, a, "direction", &dx, &dy, &z);
-        if (from && PI("space", 1) == 1) { float rx, ry; world_rot_dir(from, dx, dy, &rx, &ry); dx = rx; dy = ry; }
+        if (from && PI("space", 1) == 1) { float rx, ry; world_rot_dir(from, dx, dy, &rx, &ry); dx = rx; dy = ry;
+            // the Knight's own rays turn with him: his Crystal Heart wall checks look behind him ("-1, 0"), at the wall
+            // he clings to, on either side (in the game too). Facing right he's flipped (scale -1): the ray went away
+            // from a right-hand wall, so a wall charge there always stopped as it began (issue #44)
+            UObj *r = from; while (r->parent) r = r->parent;
+            if (r == uo_hero() && r->sx < 0) dx = -dx; }
         float len = sqrtf(dx * dx + dy * dy); if (len > 0) { dx /= len; dy /= len; }
         // layer mask: only terrain (8) is modelled
         JVal *lm = praw(a, "layerMask"); bool terr = !lm || lm->n == 0;
@@ -2245,7 +2262,7 @@ void act_update(Fsm *f, FsmAct *a, float dt) {
             case A_ListenForDreamNail: pr = gin.dreamNailP; held = gin.dreamNailH; break;
             case A_ListenForQuickMap: pr = gin.quickMapP; break;
             case A_ListenForInventory: pr = gin.inventoryP; break;
-            case A_ListenForSuperdash: pr = gin.superDashP; break;
+            case A_ListenForSuperdash: pr = gin.superDashP; held = gin.superDashH; break;     // (held: "Charged" fires on let go)
         }
         rel = a->b0 && !held; a->b0 = held;
         unsigned sw = f->nswitch;

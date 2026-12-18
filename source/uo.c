@@ -1394,9 +1394,15 @@ static bool child_body_aabb(UObj *o, float *x0, float *y0, float *x1, float *y1,
 // dropped off a ledge (the Ancestral Mound's broken pods). Enemies and scuttlers that carry ObjectBounce move themselves,
 // round pieces roll in Unity rather than slide to a stop, and nothing presses a weightless body into the ground, so
 // those are left alone
+// The same for a body with no ObjectBounce but nothing moving it either (no FSM, no walker / climber / crawler /
+// scuttler, no soul orb or geo): a Vengefly's corpse ("Corpse Buzzer"), and other pieces with only the default physics
+// material (friction 0.4), slid along the floor after the kill. A round piece rolls in Unity, slowing as it goes:
+// it gets a little rolling resistance rather than none, so it doesn't drift on for good
 static float debris_friction(UObj *o) {
-    if (o->rb.g <= 0 || !uo_comp(o, C_BOUNCE) || uo_comp(o, C_HEALTH) || uo_comp(o, C_SCUTTLER)) return 0;
-    for (int i = 0; i < o->ncol; i++) if (!o->col[i].trig) return o->col[i].t == COL_CIRCLE ? 0 : 0.2f;
+    if (o->rb.g <= 0 || uo_comp(o, C_HEALTH) || uo_comp(o, C_SCUTTLER)) return 0;
+    if (!uo_comp(o, C_BOUNCE) && (o->nfsm > 0 || uo_comp(o, C_WALKER) || uo_comp(o, C_CLIMBER) || uo_comp(o, C_CRAWLER) ||
+                                  uo_comp(o, C_GEO) || uo_comp(o, C_SOULORB) || uo_comp(o, C_BULLET) || uo_comp(o, C_CENTIPEDE))) return 0;
+    for (int i = 0; i < o->ncol; i++) if (!o->col[i].trig) return o->col[i].t == COL_CIRCLE ? 0.03f : 0.2f;
     return 0;
 }
 static void body_step(UObj *o, float dt) {
@@ -1928,11 +1934,16 @@ static int draw_pass(UObj *o) {
 // the depth an object is drawn at: its own, or for one under an anchored root (tools/bake_scene.py anchors, issue #28)
 // the depth of the baked layer its root sits on, so it scrolls with that art and goes in just in front of it (its
 // children keep their order among themselves)
+// Only for what sits at the root's depth (the bake looked for art at that depth: 2 units or a fifth of it), and never
+// for what moves or fights: a group placed far back can hold enemies on the gameplay plane (Crossroads_03's
+// "Uninfected Parent" at 34 units holds two Vengeflies at 0), and those were drawn small, behind and off their hitboxes
+// (issue #41)
 static float draw_z(UObj *o) {
     float z = obj_z(o);
     UObj *r = o; while (r->parent) r = r->parent;
     if (r->pf <= 0) return z;
-    float rz = obj_z(r);
+    float rz = obj_z(r), tol = fabsf(rz) * 0.2f; if (tol < 2) tol = 2;
+    if (fabsf(z - rz) > tol || o->rb.has || uo_comp(o, C_HEALTH) || uo_comp(r, C_HEALTH)) return z;
     return CAM_D / r->pf - CAM_D + (z - rz) * 0.01f;
 }
 static UObj *lastO[32]; static float lastZ[32]; static int lastN;

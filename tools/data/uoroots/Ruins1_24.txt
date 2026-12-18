@@ -14,10 +14,9 @@ left2
 Set Quake Area Completed
 right1
 right2
-Quake Real Parent/Quake Pickup
 Ruins Vial Empty (1)
 Darkness Region
 Dream Gate Set Lock
-Quake Real Parent/Knight Get Quake
 ruins_interior_particles
 _SceneManager
+Quake Real Parent

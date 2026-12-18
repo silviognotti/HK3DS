@@ -33,7 +33,7 @@ from concurrent.futures import ThreadPoolExecutor
 STEPS = 'check index lookups objects rooms install pack particles tables gamedata text compile'.split()
 HDSTEPS = 'hd_copy hd_rooms hd_objects hd_gamedata hd_text hd_compile'.split()
 # for updates only (--only, with --rooms): a full build's rooms / hd_rooms steps already do what these do
-UPDSTEPS = 'reobjects hd_reobjects layers hd_layers tkframes hd_tkframes sprites hd_sprites videos'.split()
+UPDSTEPS = 'reobjects hd_reobjects layers hd_layers tkframes hd_tkframes sprites hd_sprites videos markers journal'.split()
 
 T = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 TOP = os.path.dirname(T)
@@ -530,6 +530,7 @@ def step_gamedata(log):
           and stage('text') and all(py(log, 'text_sheets.py', langs, X, l) for l in ('EN', 'ES', 'FR', 'DE', 'IT', 'PT', 'RU'))
           and py(log, 'port_text.py', X)
           and stage('room tables') and py(log, 'darkness.py', R, OPT['rooms']) and py(log, 'nonslider.py', R, OPT['rooms'])
+          and py(log, 'shade_markers.py', R, OPT['rooms'])
           and py(log, 'pantheons.py', R) and py(log, 'gg_doors.py', R)
           and py(log, 'additive.py', f'{X}/additive.txt') and py(log, 'area_titles.py', f'{X}/area_titles.txt'))
     if not ok: return False
@@ -649,6 +650,26 @@ def step_sprites(log):
     if not (stage('sprites: the enemies') and py(log, 'build_sprites.py', d, 'enemies') and py(log, 'zwrap.py', f'{d}/enemies.spr')):
         return False
     rm(f'{R}/gfx/enemies.spr'); cp(f'{d}/enemies.spr', f'{R}/gfx/enemies.spr')
+    return True
+
+
+def step_markers(log):
+    """update: where the shade appears in each room (romfs/text/shade_markers.txt; the HD build gets it too)"""
+    if not (stage('shade markers') and py(log, 'shade_markers.py', R, f'{T}/data/all_rooms.txt')): return False
+    s, t = f'{R}/text/shade_markers.txt', f'{RH}/text/shade_markers.txt'
+    if os.path.isdir(f'{RH}/text') and not (os.path.exists(t) and os.path.samefile(s, t)): cp(s, t)
+    return True
+
+
+def step_journal(log):
+    """update: the Hunter's Journal's portraits and list icons again (the HD build uses the same ones)"""
+    if not (stage("the Hunter's Journal") and py(log, 'build_journal.py', R)): return False
+    if os.path.isdir(f'{RH}/gfx'):
+        pairs = [(f'{R}/gfx/journal_icons.spr', f'{RH}/gfx/journal_icons.spr')]
+        os.makedirs(f'{RH}/gfx/journal', exist_ok=True)
+        pairs += [(f'{R}/gfx/journal/{n}', f'{RH}/gfx/journal/{n}') for n in os.listdir(f'{R}/gfx/journal')]
+        for a, b in pairs:
+            if not (os.path.exists(b) and os.path.samefile(a, b)): cp(a, b)
     return True
 
 

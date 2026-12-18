@@ -217,6 +217,19 @@ try:
           and len(nl) == len(S.UPDATE_ROOMS['relayer']) and len(nt) == len(S.UPDATE_ROOMS['tkframes']) and nt[0] == '_Knight' and 'Crossroads_49' in nt
           and 'Fungus2_06' in no and 'Crossroads_49' not in no and len(no) < len(nl),
           f'{std} {hds} {len(nl)} {len(nt)} {len(no)}')
+    # every step an update names is one build.py --only knows
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('hk3ds_build', os.path.join(os.path.dirname(S.__file__), 'build.py'))
+    B = importlib.util.module_from_spec(spec); spec.loader.exec_module(B)
+    full, std, hds = S.update_steps('1.0.0', S.version())
+    bad = [st for st in std + hds if st != 'relink' and (st not in B.UPDSTEPS + B.STEPS + B.HDSTEPS or not callable(getattr(B, f'step_{st}', None)))]
+    check('update steps: every one exists in build.py', not bad, repr(bad))
+    full, std, hds = S.update_steps('1.2.4', '1.2.5')
+    ro = S.update_rooms_file(tempfile.mkdtemp(), 'reobjects')
+    with open(ro, encoding='utf-8') as f: no = [l.strip() for l in f if l.strip()]
+    check('update 1.2.4 -> 1.2.5: objects then art for the grouped rooms, the shade markers and the Journal',
+          std == ['reobjects', 'layers', 'markers', 'journal'] and hds == ['hd_reobjects', 'hd_layers'] and 'Ruins1_24' in no,
+          f'{std} {hds} {no}')
 except Exception as e:
     check('update steps', False, repr(e))
 

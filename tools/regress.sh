@@ -564,5 +564,32 @@ printf 'HK3DS2\nFungus1_08\nleft1\n5 0 0\n- 0.00 0.00 0\nF 0\nPT 0\nB hasJournal
 (cd "$W/hmark" && env HK_FAST=1 HK_FSMTRACE=1 HK_SCRIPT="150:;1:A;40:;1:A;30:;100:" HK_OUT=shots timeout 600 "${HK_HOST:-$H/host/hk3ds_host}" > log 2>&1)
 check "an early Hunter's Mark is taken back on loading" 'grep -q "Hunter.s Mark given early" $W/hmark/sdmc/3ds/hk3ds/log.txt && ! grep -q "break_floor_grass/FSM: Check -> Destroy" $W/hmark/log'
 
+# a battle scene opens once its one enemy dies: the enemy's HealthManager sends KILLED to "sendKilledToName" (the Soul
+# Twister's gate in Ruins1_09 stayed shut, issue #40), and the room remembers it after the Knight leaves and comes back
+run r109 "Ruins1_09 31.3 26" "2400:" HK_GOD=1 HK_AUTOFIGHT=1 HK_GOTO="1000:Ruins1_05:right1,1400:Ruins1_09:left1"
+check "the Soul Twister's gate opens when he dies, and stays open" 'grep -q "Battle Scene/Battle Control: Enemy Killed -> Open" $W/r109/log && grep -q "Battle Scene/Battle Control: Init -> Activated" $W/r109/log'
+
+# the City lift: its Hero Check writes "Control Lever", the lever's FSM is "Call Lever" (PlayMaker falls back to the
+# object's first FSM); without it the lever never moved the lift
+run lift "Crossroads_49b 16 7" "30:;1:LEFT;20:;3:Y;400:" HK_GOD=1 HK_PD="cityLift1=1"
+check "hitting the lift's lever takes the lift up" 'grep -q "elev_main/Lift Move: Idle -> Close" $W/lift/log && grep -q "enter_room(Crossroads_49, elev_entrance)" $W/lift/log'
+
+# picking up Desolate Dive: its cutscene is found next to the item under "Quake Real Parent", a plain grouping object
+# the export used to leave out (the Knight froze with the item taken)
+run quake "Ruins1_24 21 12.5" "60:;22:RIGHT;15:B;600:;1:A;100:;1:A;200:" HK_GOD=1 HK_PD="mageLordDefeated=1"
+check "Desolate Dive's pickup plays through and gives control back" 'grep -q "Knight Get Quake/Get Quake: Get Up -> Regain Control" $W/quake/log'
+
+# Crystal Heart from a wall, on either side (its wall checks look behind the Knight, at the wall: issue #44), and only
+# on letting go (the button's held state wasn't read, so a charge fired by itself)
+run sdl "Mines_35 10 10" "20:;20:LEFT;22:LEFT;80:LEFT+ZL;20:;60:" HK_GOD=1 HK_FINDWALL=L HK_PD="hasSuperDash=1" HK_TP="20:wall"
+run sdr "Mines_35 10 10" "20:;20:RIGHT;22:RIGHT;80:RIGHT+ZL;20:;60:" HK_GOD=1 HK_FINDWALL=R HK_PD="hasSuperDash=1" HK_TP="20:wall"
+f1=$(grep -m1 "Superdash: Wall Charge -> Wall Charged" $W/sdl/log | sed 's/^\[fsm \([0-9]*\)\].*/\1/'); f2=$(grep -m1 "Superdash: Wall Charged -> Direction Wall" $W/sdl/log | sed 's/^\[fsm \([0-9]*\)\].*/\1/')
+check "Crystal Heart charges on a left wall and launches on release ($f1 -> $f2)" '[ -n "$f1" ] && [ -n "$f2" ] && [ "$f2" -gt "$f1" ] && grep -q "Superdash: Direction Wall -> Right" $W/sdl/log'
+check "Crystal Heart charges on a right wall too" 'grep -q "Superdash: Wall Charge -> Wall Charged" $W/sdr/log && grep -q "Superdash: Direction Wall -> Left" $W/sdr/log'
+
+# the shade appears at the room's Shade Marker closest to where the Knight fell (Soul Master's: up on the left ledge)
+run shade "Ruins1_24 21 12.5" "500:" HK_PD="mageLordDefeated=1" HK_DIE=30
+check "the shade goes to the room's shade marker" 'grep -q "shade: Ruins1_24 52.5 43.7" $W/shade/sdmc/3ds/hk3ds/log.txt'
+
 echo "$fails failed"; rm -rf "$W"
 exit $fails

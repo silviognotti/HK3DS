@@ -74,7 +74,6 @@ Fungus Mushroom 03 (1)
 Fungus Mushroom 03
 Fungus Mushroom 02
 Acid Control v2
-_Scenery/Ruins_front_gate/Ruins_gate_main
 Darkness Region
 Music Region
 Enviro Region
@@ -96,3 +95,4 @@ ruins_interior_particles
 fungal_wastes_particles
 Bridge Collider 1
 Bridge Collider 2
+_Scenery/Ruins_front_gate

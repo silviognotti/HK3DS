@@ -317,6 +317,7 @@ class Exporter:
                     o['c'].append(uanim.to_comp(clip))      # appended last: earlier component indices stay put
                     for t_, sgk in clip['spr']: self.sprites.add(sgk)
             objects.append(o)
+        self.order = [g for g, p in order]       # the scene object each exported object came from
         return {'objects': objects, 'fsms': fsms}
 
     def collect_fsm_assets(self, f, ctx):
@@ -487,6 +488,31 @@ def interactive_roots(doc, skip=()):
 # component fields whose target the script turns on at runtime: when it isn't otherwise exported, it is exported too
 REFERENCED_FIELDS = {'BridgeLever': ('bridgeCollider',)}
 
+def parent_lookups(tree, order):
+    """(scene object, levels) for exported objects whose FSMs take their own parent (1) or grandparent (2) while the export
+    has them fewer levels deep."""
+    objs = tree['objects']; owner = {}
+    for i, o in enumerate(objs):
+        for c in o['c']:
+            if c.get('k') == 'fsm': owner[c['i']] = i
+    def depth(i):
+        d = 0
+        while objs[i].get('p', -1) >= 0: i = objs[i]['p']; d += 1
+        return d
+    out = []
+    for fi, f in enumerate(tree.get('fsms') or []):
+        if fi not in owner: continue
+        for st in f.get('states', []):
+            for a in st.get('actions', []):
+                ty = a.get('type', '').split('.')[-1]
+                if ty not in ('GetParent', 'GetGrandparent'): continue
+                go = (a.get('params') or {}).get('gameObject')
+                if not (isinstance(go, dict) and go.get('owner')): continue
+                need = 2 if ty == 'GetGrandparent' else 1
+                d = depth(owner[fi])
+                if d < need: out.append((order[owner[fi]], need))
+    return out
+
 def found_names(tree):
     """Object names the room's and its prefabs' FSMs look up with FindGameObject."""
     names = set()
@@ -558,6 +584,7 @@ def export_room(room, out, force=()):
     if force:         # grouping objects scripts look up by name (see found_names below): they become roots over their children
         roots = [q for q in roots if not any(doc_is_ancestor(doc, f, q) for f in force)] + [f for f in force if f not in roots]
     tree = ex.export_tree(doc, roots)
+    order = ex.order            # (the prefabs' exports below redo ex.order)
     ur = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'uoroots'); os.makedirs(ur, exist_ok=True)
     open(f'{ur}/{room}.txt', 'w').write(''.join(doc.P.path(r) + '\n' for r in roots))
     # roots' world transforms (their parents are scene folders)
@@ -597,6 +624,17 @@ def export_room(room, out, force=()):
                 t, cv = doc.objs.get(v['ext'], (None, None))
                 g = int(cv['m_GameObject']['fileID']) if isinstance(cv, dict) and isinstance(cv.get('m_GameObject'), dict) else v['ext']
                 if g in doc.go and g in doc.go2tr and g not in force: add.add(g)
+    # parents scripts reach with GetParent / GetGrandparent: a plain grouping object above an exported one was left out,
+    # so the lookup came back empty. Picking up Desolate Dive (Ruins1_24) and Howling Wraiths (Room_Fungus_Shaman) find
+    # their cutscene next to the item ("Quake Real Parent" holds both); without it the Knight froze with the item taken
+    for g, nlev in parent_lookups(tree, order):
+        a = g
+        for _ in range(nlev):
+            a = doc.parent(a)
+            if a is None: break
+        if a is None or a in force or a in roots or a not in doc.go2tr or str(doc.go[a].get('m_Name', '')).startswith('_'): continue
+        if any(doc_is_ancestor(doc, r, a) for r in roots): continue
+        add.add(a)
     tags = found_tags(tree)
     if tags:
         for g in doc.go:

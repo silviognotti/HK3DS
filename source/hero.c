@@ -1033,7 +1033,7 @@ static void hero_fixed_(void);
 void hero_fixed(void) { uo_hero_query = true; hero_fixed_(); uo_hero_query = false; }
 static void hero_fixed_(void) {
 #ifdef __HOST__
-    { static int tr = -1; if (tr < 0) tr = getenv("HK_HEROTRACE") != NULL; if (tr) fprintf(stderr, "[hero] x=%.2f y=%.2f vx=%.2f vy=%.2f st=%d g=%.2f sd=%d ctl=%d\n", P.x, P.y, P.vx, P.vy, P.state, P.gravityScale, C->superDashing, P.controlRelinquished); }
+    { static int tr = -1; if (tr < 0) tr = getenv("HK_HEROTRACE") != NULL; if (tr) fprintf(stderr, "[hero] x=%.2f y=%.2f vx=%.2f vy=%.2f st=%d g=%.2f sd=%d ctl=%d wj=%d tw=%d%d ws=%d fall=%d ns=%d ai=%d lh=%d\n", P.x, P.y, P.vx, P.vy, P.state, P.gravityScale, C->superDashing, P.controlRelinquished, P.hasWalljump, P.touchingWallL, P.touchingWallR, C->wallSliding, C->falling, C->touchingNonSlider, P.acceptingInput, P.in.leftH); }
     {   // HK_WALLTRACE: in the air, holding toward a wall that is within 0.1: the gap, the contacts and whether the Knight clings
         static int tr = -1; if (tr < 0) tr = getenv("HK_WALLTRACE") != NULL;
         if (tr && !C->onGround && (P.in.rightH || P.in.leftH)) { float h = -1; bool r = P.in.rightH;

@@ -10,7 +10,6 @@ Scream Spawn Mosquitos
 Battle Gate (1)
 Shaman Fluffy
 Shaman Generic (1)
-Scream Control/Scream Item
 One Way Wall
 Shaman Tall
 Shaman Fancy (1)
@@ -19,5 +18,5 @@ Shaman Fancy
 Battle Scene
 Shaman Fancy (2)
 Dream Dialogue
-Scream Control/Knight Get Scream
 _SceneManager
+Scream Control

@@ -50,6 +50,28 @@ def entry_fields(path):
     return f
 
 
+_spr_paths = None
+def unpack(im, sg):
+    """the sprite as drawn: the Bestiary atlases store some sprites flipped or turned (the sprite's m_RD.settingsRaw,
+    bits 2-5: 1 flipped left-right, 2 upside down, 3 turned half round). Cropped as stored, Tiktik, Soul Master, Zote,
+    the Hopper and some 20 more showed upside down or mirrored in the Journal"""
+    global _spr_paths
+    if _spr_paths is None:
+        try: _spr_paths = pickle.load(open(f'{HK}/metamaps.pkl', 'rb'))[0]
+        except (OSError, ValueError): _spr_paths = {}
+    p = _spr_paths.get(sg)
+    if not p: return im
+    try: s = open(f'{EX}/{p}', errors='replace').read()
+    except OSError: return im
+    m = re.search(r'm_RD:.*?settingsRaw: (\d+)', s, re.S)
+    rot = (int(m.group(1)) >> 2) & 15 if m else 0
+    if rot == 1: return im.transpose(Image.FLIP_LEFT_RIGHT)
+    if rot == 2: return im.transpose(Image.FLIP_TOP_BOTTOM)
+    if rot == 3: return im.transpose(Image.ROTATE_180)
+    if rot == 4: return im.transpose(Image.ROTATE_270)
+    return im
+
+
 def sprite_lookup():
     by = pickle.load(open(f'{HK}/tex2sprites.pkl', 'rb'))
     match = pickle.load(open(f'{HK}/hs_texmatch.pkl', 'rb'))
@@ -93,11 +115,11 @@ def main(romfs):
         flags = ('w' if f['warriorGhost'] == '1' else '') + ('g' if f['grimmEntry'] == '1' else '')
         lines.append(f'{pd}\t{convo}\t{flags or "-"}')
         if f['icon'] in look:
-            im = fit(crop(look[f['icon']]), ICON_H)
+            im = fit(unpack(crop(look[f['icon']]), f['icon']), ICON_H)
             icons.add_named(convo, im, -im.width // 2, -im.height // 2)
         else: missing.append(('icon', pd))
         if f['full'] in look:
-            im = crop(look[f['full']])
+            im = unpack(crop(look[f['full']]), f['full'])
             if im.height > FULL_H or im.width > FULL_H * 1.6:
                 k = min(FULL_H / im.height, FULL_H * 1.6 / im.width); im = im.resize((max(1, int(im.width * k)), max(1, int(im.height * k))), Image.LANCZOS)
             ss = SpriteSet(1.0); ss.add_named('portrait', im, -im.width // 2, -im.height // 2)

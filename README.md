@@ -36,7 +36,9 @@ Both install side by side and share the same save files (`SD:/3ds/hk3ds/`).
 
 Controls: **B** jump · **Y** nail (Up/Down to aim, hold for nail arts) · **A** focus (hold) / cast (tap) · **R** dash ·
 **X** dream nail · **ZR** quick cast · **ZL** super dash · **L** quick map · **SELECT** inventory · **START** pause ·
-**Up** talk / inspect / enter doors · Circle Pad or D-Pad to move.
+**Up** talk / inspect / enter doors · Circle Pad or D-Pad to move. On an Old 3DS / 2DS, **L** is super dash and a tap
+of **A** quick casts. Any of these can be changed in **Options > Remap Controls** (START, then Options). Tap the map on
+the bottom screen to see the whole of Hallownest (drag to move it, **-** / **+** to zoom), and again to go back.
 
 ## Easy setup (Windows)
 1. Download **HK3DS-Setup.exe** from the [latest release](https://github.com/silviognotti/HK3DS/releases/latest) and

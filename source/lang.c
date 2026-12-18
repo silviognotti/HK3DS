@@ -123,6 +123,7 @@ const char *lang_name(int lang) {
 // settings.txt on the SD card: the language, the volumes and the button hints
 #include "audio.h"
 bool g_hints = true;
+unsigned g_bind[9];          // remapped buttons (Options > Remap Controls), 0: the default (game.c BIND_*)
 void settings_load(void) {
     FILE *f = fopen("sdmc:/3ds/hk3ds/settings.txt", "rb"); if (!f) return;
     char ln[64];
@@ -132,6 +133,7 @@ void settings_load(void) {
         else if (sscanf(ln, "music %d", &v) == 1 && v >= 0 && v <= 10) g_musicVolume = v / 10.0f;
         else if (sscanf(ln, "sound %d", &v) == 1 && v >= 0 && v <= 10) g_sfxVolume = v / 10.0f;
         else if (sscanf(ln, "hints %d", &v) == 1) g_hints = v != 0;
+        else { unsigned b; if (sscanf(ln, "bind %d %u", &v, &b) == 2 && v >= 0 && v < 9) g_bind[v] = b; }
     }
     fclose(f);
 }
@@ -139,5 +141,6 @@ void settings_save(void) {
     mkdir("sdmc:/3ds", 0777); mkdir("sdmc:/3ds/hk3ds", 0777);
     FILE *f = fopen("sdmc:/3ds/hk3ds/settings.txt", "wb"); if (!f) return;
     fprintf(f, "lang %d\nmusic %d\nsound %d\nhints %d\n", g_lang, (int)(g_musicVolume * 10 + 0.5f), (int)(g_sfxVolume * 10 + 0.5f), g_hints ? 1 : 0);
+    for (int i = 0; i < 9; i++) if (g_bind[i]) fprintf(f, "bind %d %u\n", i, g_bind[i]);
     fclose(f);
 }

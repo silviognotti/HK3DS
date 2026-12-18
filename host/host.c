@@ -58,6 +58,7 @@ static u32 parse_keys(const char *s) {
     char tmp[128]; strncpy(tmp, s, 127); tmp[127] = 0;
     char *sv2; for (char *t = strtok_r(tmp, "+", &sv2); t; t = strtok_r(NULL, "+", &sv2)) {
         if (!strcmp(t, "A")) k |= KEY_A;
+        if (!strcmp(t, "TOUCH")) k |= KEY_TOUCH;          // (where: HK_TOUCH="x,y")
         for (int i = 0; i < 15; i++) if (!strcmp(t, names[i])) k |= vals[i];
     }
     return k;
@@ -92,6 +93,7 @@ u32 hidKeysDown(void) { return keysNow & ~keysPrev; }
 u32 hidKeysHeld(void) { return keysNow; }
 u32 hidKeysUp(void) { return keysPrev & ~keysNow; }
 void hidCircleRead(circlePosition *c) { c->dx = c->dy = 0; }
+void hidTouchRead(touchPosition *t) { int x = 0, y = 0; const char *e = getenv("HK_TOUCH"); if (e) sscanf(e, "%d,%d", &x, &y); t->px = x; t->py = y; }
 bool aptMainLoop(void) { if (!script) init_script(); return frameNo < totalFrames; }
 void gfxInitDefault(void) {} void gfxExit(void) {} void gfxSetWide(bool w) { (void)w; } void gspWaitForVBlank(void) { frameNo++; }
 void *consoleInit(gfxScreen_t s, void *c) { (void)s; (void)c; return NULL; }

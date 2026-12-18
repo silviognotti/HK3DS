@@ -105,17 +105,48 @@ static bool room_shown(const MRoom *r) {      // the room object is active (Corn
     return r->act || (mapped(r->scene) && pd_bool("hasQuill"));
 }
 
-// draws the area containing the current scene into the box (x, y, w, h)
+// The whole of Hallownest (the inventory map's zoomed-out view in the game): every area the Knight has a map of,
+// joined up. A tap on the bottom screen's map switches between it and the current area; in it a drag moves the map
+// and the + / - corners zoom
+static bool worldView; static float wZoom = 1, wPanX, wPanY;
+static int tStartX, tStartY, tLastX, tLastY; static bool tDown, tDragged;
+static float mapBx, mapBy, mapBw, mapBh;          // the box the map was last drawn in
+bool map_world_view(void) { return worldView; }
+void map_touch(bool down, bool held, int tx, int ty) {
+    bool inBox = tx >= mapBx && tx < mapBx + mapBw && ty >= mapBy && ty < mapBy + mapBh;
+    if (down) {
+        tDown = inBox; tDragged = false; tStartX = tLastX = tx; tStartY = tLastY = ty;
+        if (worldView && inBox && ty > mapBy + mapBh - 28) {        // the zoom corners
+            if (tx < mapBx + 28) { wZoom = fmaxf(1, wZoom / 1.5f); tDown = false; }
+            else if (tx > mapBx + mapBw - 28) { wZoom = fminf(8, wZoom * 1.5f); tDown = false; }
+        }
+        return;
+    }
+    if (!tDown) return;
+    if (held) {
+        if (abs(tx - tStartX) + abs(ty - tStartY) > 6) tDragged = true;
+        if (tDragged && worldView) { wPanX += tx - tLastX; wPanY += ty - tLastY; }
+        tLastX = tx; tLastY = ty;
+        return;
+    }
+    tDown = false;           // let go: a tap switches the view
+    if (!tDragged) { worldView = !worldView; wZoom = 1; wPanX = wPanY = 0; }
+}
+
+static bool area_in_view(int ra, int a) { return worldView ? has_map(ra) : ra == a; }
+
+// draws the area containing the current scene (or the whole map) into the box (x, y, w, h)
 void map_draw_area(float bx, float by, float bw, float bh, float alpha) {
     map_init();
+    mapBx = bx; mapBy = by; mapBw = bw; mapBh = bh;
     int a = curArea;
-    if (a < 0 || !has_map(a)) {
+    if (!worldView && (a < 0 || !has_map(a))) {
         font_draw_centered(&A.fontText, a < 0 ? "" : TR("No map of this area"), bx + bw / 2, by + bh / 2 - 8, a < 0 ? 1 : font_fit(&A.fontText, TR("No map of this area"), bw - 8, 1), C2D_Color32(150, 150, 160, (int)(255 * alpha)));
         return;
     }
     float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
     for (int i = 0; i < nrooms; i++) {
-        const MRoom *r = &rooms[i]; if (r->area != a || !room_shown(r)) continue;
+        const MRoom *r = &rooms[i]; if (!area_in_view(r->area, a) || !room_shown(r)) continue;
         if (r->cx - r->w / 2 < x0) x0 = r->cx - r->w / 2;
         if (r->cx + r->w / 2 > x1) x1 = r->cx + r->w / 2;
         if (r->cy - r->h / 2 < y0) y0 = r->cy - r->h / 2;
@@ -124,19 +155,28 @@ void map_draw_area(float bx, float by, float bw, float bh, float alpha) {
     if (x1 <= x0 || y1 <= y0) return;
     float sc = fminf(bw / (x1 - x0), bh / (y1 - y0));        // px per map unit
     float ox = bx + (bw - (x1 - x0) * sc) / 2, oy = by + (bh - (y1 - y0) * sc) / 2;
+    if (worldView) {        // zoomed about the box's centre, then moved by the drag (kept from leaving the box)
+        float cxp = bx + bw / 2, cyp = by + bh / 2;
+        float mw = (x1 - x0) * sc * wZoom, mh = (y1 - y0) * sc * wZoom;
+        float lx = fmaxf(0, (mw - bw) / 2 + 20), ly = fmaxf(0, (mh - bh) / 2 + 20);
+        if (wPanX > lx) wPanX = lx; if (wPanX < -lx) wPanX = -lx;
+        if (wPanY > ly) wPanY = ly; if (wPanY < -ly) wPanY = -ly;
+        ox = cxp + (ox - cxp) * wZoom + wPanX; oy = cyp + (oy - cyp) * wZoom + wPanY; sc *= wZoom;
+    }
     float k = sc / MAP_PPU;
     for (int i = 0; i < nrooms; i++) {
-        const MRoom *r = &rooms[i]; if (r->area != a || !room_shown(r)) continue;
+        const MRoom *r = &rooms[i]; if (!area_in_view(r->area, a) || !room_shown(r)) continue;
         int fr = (mapped(r->scene) && r->ff >= 0) ? r->ff : r->fr;
         if (fr < 0) continue;
         float sx = ox + (r->cx - x0) * sc, sy = oy + (y1 - r->cy) * sc;
+        if (worldView && (sx + r->w * sc < bx || sx - r->w * sc > bx + bw || sy + r->h * sc < by || sy - r->h * sc > by + bh)) continue;
         spr_draw_tint(&MS, fr, sx, sy, k, k, r->col, 0.3f);
     }
     // pins: the pin FSM ("Check": the pin type bought from Iselda, then the specific bool if it has one - a vendor met,
     // a grave not yet cleared), or a toll bench's sprite swap (paid / not paid)
     for (int i = 0; i < npins; i++) {
         const MPin *q = &pins[i]; const MRoom *r = &rooms[q->room];
-        if (r->area != a || !room_shown(r)) continue;
+        if (!area_in_view(r->area, a) || !room_shown(r)) continue;
         int fr = q->fr;
         if (q->kind == 1) {
             if (!pd_bool(q->a) || (q->b[0] != '-' && !pd_bool(q->b)) || (q->c[0] != '-' && pd_bool(q->c))) continue;
@@ -152,7 +192,7 @@ void map_draw_area(float bx, float by, float bw, float bh, float alpha) {
     }
     // Wayward Compass: the Knight's position within his room's drawing (GameMap.PositionCompass)
     int ri = room_index(curScene);
-    if (ri >= 0 && rooms[ri].area == a && charm_compass() && game_room_w() > 0) {
+    if (ri >= 0 && area_in_view(rooms[ri].area, a) && charm_compass() && game_room_w() > 0) {
         const MRoom *r = &rooms[ri];
         float fx = P.x / game_room_w() - 0.5f, fy = P.y / game_room_h() - 0.5f;
         float mx = ox + (r->cx + fx * r->w - x0) * sc, my = oy + (y1 - (r->cy + fy * r->h)) * sc;
@@ -160,6 +200,14 @@ void map_draw_area(float bx, float by, float bw, float bh, float alpha) {
         int f = ic ? spr_named(ic, "charm_2") : -1;
         if (f >= 0) spr_draw(ic, f, mx, my, 0.35f, 0.35f, alpha);
         else C2D_DrawRectSolid(mx - 2, my - 3, 0.6f, 4, 5, C2D_Color32(255, 255, 255, 255));
+    }
+    if (worldView) {        // what spills past the box is covered (the screen's background), then the zoom corners
+        u32 bg = C2D_Color32(12, 12, 18, 255);
+        C2D_DrawRectSolid(0, 0, 0.7f, 320, by, bg); C2D_DrawRectSolid(0, by + bh, 0.7f, 320, 240 - (by + bh), bg);
+        C2D_DrawRectSolid(0, by, 0.7f, bx, bh, bg); C2D_DrawRectSolid(bx + bw, by, 0.7f, 320 - (bx + bw), bh, bg);
+        u32 c = C2D_Color32(200, 200, 210, (int)(200 * alpha));
+        font_draw_centered(&A.fontMenu, "-", bx + 12, by + bh - 22, 1, c);
+        font_draw_centered(&A.fontMenu, "+", bx + bw - 12, by + bh - 22, 1, c);
     }
 }
 const char *map_area_name(void) { return curArea >= 0 && curArea < nareas ? areas[curArea].name : ""; }
