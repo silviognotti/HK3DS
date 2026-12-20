@@ -434,6 +434,21 @@ void spr_draw_solid(const SpriteSet *s, int frame, float x, float y, float sx, f
     C2D_DrawImage(f->img, &p, &tint);
 }
 
+// the same with an alpha per corner (top-left, top-right, bottom-left, bottom-right): the Knight's light falling off
+// across a big sprite rather than lighting all of it by what falls on its middle
+void spr_draw_solid4(const SpriteSet *s, int frame, float x, float y, float sx, float sy, float angleDeg, float r, float g, float b, const float *a4) {
+    if (!s->loaded || frame < 0 || frame >= s->nframes) return;
+    const Frame *f = &s->frames[frame]; if (!f->img.tex || !f->img.tex->data) return;
+    float L = sx >= 0 ? f->ox * sx : -(f->ox + f->w) * -sx;
+    float T = sy >= 0 ? f->oy * sy : -(f->oy + f->h) * -sy;
+    C2D_DrawParams p = { { x, y, f->w * sx, f->h * sy }, { -L, -T }, 0.5f, -angleDeg * 3.14159265f / 180.0f };
+    gfx_tint_mode(false);
+    r = r < 0 ? 0 : r > 1 ? 1 : r; g = g < 0 ? 0 : g > 1 ? 1 : g; b = b < 0 ? 0 : b > 1 ? 1 : b;
+    C2D_ImageTint tint;
+    for (int i = 0; i < 4; i++) { float a = a4[i] < 0 ? 0 : a4[i] > 1 ? 1 : a4[i]; tint.corners[i].color = C2D_Color32f(r, g, b, a); tint.corners[i].blend = 1; }
+    C2D_DrawImage(f->img, &p, &tint);
+}
+
 /* ---------------- animation ---------------- */
 void anim_play_idx(AnimPlayer *a, int idx, bool restart) {
     if (idx < 0) return;

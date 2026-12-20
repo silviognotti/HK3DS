@@ -871,6 +871,8 @@ static void call_method(Fsm *f, UObj *target, const char *b, const char *m, MArg
         else if (!strcmp(m, "AddHealth")) game_add_health(a0.i);
         else if (!strcmp(m, "MaxHealth")) game_max_health();
         else if (!strcmp(m, "AddToMaxHealth")) game_add_max_health(a0.i);
+        else if (!strcmp(m, "AddToMaxMPReserve")) { extern void game_add_max_mp_reserve(int); game_add_max_mp_reserve(a0.i); }
+        else if (!strcmp(m, "TakeReserveMP")) { int r = pd_int("MPReserve") - a0.i; pd_set_int("MPReserve", r < 0 ? 0 : r); }
         else if (!strcmp(m, "CharmUpdate")) game_charm_update();
         else if (!strcmp(m, "AddMPCharge") || !strcmp(m, "AddMPChargeSpa") || !strcmp(m, "TryAddMPChargeSpa")) {
             extern int game_soul(void); int before = game_soul(); game_add_soul(a0.i); setb(res, game_soul() > before); }   // TryAddMPChargeSpa: false once full

@@ -26,3 +26,4 @@
 1.2.3   -                        | -
 1.2.4   reobjects layers tkframes sprites videos | hd_reobjects hd_layers hd_tkframes hd_sprites
 1.2.5   reobjects layers markers journal | hd_reobjects hd_layers
+1.2.6   reobjects | hd_reobjects

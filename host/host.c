@@ -314,6 +314,12 @@ bool C2D_DrawImage(C2D_Image img, const C2D_DrawParams *pr, const C2D_ImageTint 
             else { u = s->left + (s->right - s->left) * fx; v = s->top + (s->bottom - s->top) * fy; }
             float c[4];
             sample(img.tex, u * img.tex->width, (1.0f - v) * img.tex->height, c);
+            if (tint && tint->corners[1].color != tint->corners[0].color) {     // corner colours: bilinear across the quad
+                float qx2 = lx / w, qy2 = ly / h, wt[4] = { (1 - qx2) * (1 - qy2), qx2 * (1 - qy2), (1 - qx2) * qy2, qx2 * qy2 };
+                for (int i = 0; i < 4; i++) tc[i] = 0;
+                for (int k2 = 0; k2 < 4; k2++) { u32 cc = tint->corners[k2].color;
+                    tc[0] += wt[k2] * (cc & 255) / 255.f; tc[1] += wt[k2] * (cc >> 8 & 255) / 255.f; tc[2] += wt[k2] * (cc >> 16 & 255) / 255.f; tc[3] += wt[k2] * (cc >> 24) / 255.f; }
+            }
             for (int i = 0; i < 3; i++) c[i] = host_tintmode == 1 ? c[i] * (1 - bl + tc[i] * bl) : c[i] * (1 - bl) + tc[i] * bl;
             c[3] *= tc[3];
             if (c[3] > 0.002f) blend_px(px, py, c);

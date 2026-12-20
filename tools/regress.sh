@@ -591,5 +591,14 @@ check "Crystal Heart charges on a right wall too" 'grep -q "Superdash: Wall Char
 run shade "Ruins1_24 21 12.5" "500:" HK_PD="mageLordDefeated=1" HK_DIE=30
 check "the shade goes to the room's shade marker" 'grep -q "shade: Ruins1_24 52.5 43.7" $W/shade/sdmc/3ds/hk3ds/log.txt'
 
+# the Crystal Guardian's bench is switched off until he's beaten (his arena hides "RestBench": issue #49)
+run cgb "Mines_18 30 11.5" "40:;1:UP;120:" HK_GOD=1 HK_HEROTRACE=1
+run cgb2 "Mines_18 30 11.5" "40:;1:UP;120:" HK_GOD=1 HK_HEROTRACE=1 HK_PD="killedMegaBeamMiner=1"
+check "the Crystal Guardian's bench can't be used while he's there, and can after" '! grep -q "ctl=1" $W/cgb/log && grep -q "ctl=1" $W/cgb2/log'
+
+# spare soul: what the vessel can't hold goes to the spare vessels and pours back once soul is spent (issue #47)
+run vessel "Crossroads_01 10 10" "150:" HK_GOD=1 HK_SOUL=40 HK_PD="MPReserveMax=66,MPReserve=50" HK_SOULTRACE=1
+check "spare soul pours back into the vessel" 'grep -q "\[soul\] reserve 0, soul 90" $W/vessel/log'
+
 echo "$fails failed"; rm -rf "$W"
 exit $fails

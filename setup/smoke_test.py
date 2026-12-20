@@ -230,6 +230,8 @@ try:
     check('update 1.2.4 -> 1.2.5: objects then art for the grouped rooms, the shade markers and the Journal',
           std == ['reobjects', 'layers', 'markers', 'journal'] and hds == ['hd_reobjects', 'hd_layers'] and 'Ruins1_24' in no,
           f'{std} {hds} {no}')
+    full, std, hds = S.update_steps('1.2.5', '1.2.6')
+    check('update 1.2.5 -> 1.2.6: the Resting Grounds monument room exported again', std == ['reobjects'] and hds == ['hd_reobjects'], f'{std} {hds}')
 except Exception as e:
     check('update steps', False, repr(e))
 

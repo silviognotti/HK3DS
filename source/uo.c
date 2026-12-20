@@ -262,7 +262,9 @@ UObj *uo_find_child(UObj *o, const char *name) {
     return NULL;
 }
 UObj *uo_find(const char *name) {
-    for (int i = 0; i < nobjs; i++) if (objs[i].used && !objs[i].destroyed && !strcmp(objs[i].name, name)) return &objs[i];
+    // the scene's own objects first, then ours of the same name (the room's bench stand-in, "RestBench")
+    for (int pass = 0; pass < 2; pass++)
+        for (int i = 0; i < nobjs; i++) if (objs[i].used && !objs[i].destroyed && objs[i].pseudo == (pass == 1) && !strcmp(objs[i].name, name)) return &objs[i];
     // Unity names instantiated objects "Name(Clone)" (Elder Baldur counts its "Spawn Roller v2(Clone)"); ours keep the
     // prefab's name, so look for a spawned root of that name
     size_t n = strlen(name);
@@ -1223,6 +1225,7 @@ bool uo_load_room(const char *room) {
     heroSynced = false;      // the stand-in takes the Knight's new position at the end of this room's first update
     curBank = 0;
     snprintf(roomName, sizeof roomName, "%s", room);
+    { extern void game_room_stand_ins(void); game_room_stand_ins(); }     // (before the scene's scripts start)
     if (!load_bank(0, room)) { loaded = persistReady; return false; }
     uo_spriteset = banks[0].set.loaded ? &banks[0].set : NULL;
     loaded = true;
@@ -1815,6 +1818,23 @@ static void draw_obj_(UObj *o, float x, float y, float k);
 static float drawLight;      // the Knight's light on the object being drawn (draw_obj): added in a second, additive pass
 static float lightRGB[3];    // what each unit of it adds (game_herolight_rgb: the game's linear light blend)
 static bool lightPass;       // drawing that pass: the sprite's shape in lightRGB at drawLight, added
+// The light at the four corners of a sprite as citro2d draws it (corner 0 at the pivot plus the frame's offset, the
+// quad as wide and tall as the frame on screen): added with those alphas, the light falls off across a big sprite as it does
+// in the game, rather than lighting all of it by what falls on its middle. The Crossroads statues by the stag station
+// lit up from their heads to the ground as the Knight came near (issue #42)
+static void light_corners(const SpriteSet *ss, int fr, float x, float y, float sx, float sy, float k, const UObj *o, float *a4) {
+    extern float game_herolight_at(float, float);
+    const Frame *f = &ss->frames[fr];
+    float L = sx >= 0 ? f->ox * sx : -(f->ox + f->w) * -sx, T = sy >= 0 ? f->oy * sy : -(f->oy + f->h) * -sy;
+    float W = fabsf(f->w * sx), H = fabsf(f->h * sy);      // (citro2d draws |w| x |h| and flips the texture instead)
+    float px[4] = { x + L, x + L + W, x + L, x + L + W }, py[4] = { y + T, y + T, y + T + H, y + T + H };
+    float u = PPU * (k > 0 ? k : 1);
+    for (int i = 0; i < 4; i++) a4[i] = game_herolight_at(o->wx + (px[i] - x) / u, o->wy - (py[i] - y) / u);
+#ifdef __HOST__
+    if (getenv("HK_LIGHTLOG")) fprintf(stderr, "[light4 f%d] %s corners %.2f %.2f %.2f %.2f (centre %.2f) w=(%.1f,%.1f) tl=(%.1f,%.1f) br=(%.1f,%.1f)\n", uo_frame, o->name, a4[0], a4[1], a4[2], a4[3], drawLight, o->wx, o->wy,
+                                       o->wx + (px[0] - x) / u, o->wy - (py[0] - y) / u, o->wx + (px[3] - x) / u, o->wy - (py[3] - y) / u);
+#endif
+}
 static float obj_z(UObj *o);
 static void draw_obj(UObj *o, float x, float y, float k) {
 #ifdef __HOST__
@@ -1837,6 +1857,9 @@ static void draw_obj(UObj *o, float x, float y, float k) {
     }
     if (o->additive) { gfx_additive(true); draw_obj_(o, x, y, k); gfx_additive(false); }
     else draw_obj_(o, x, y, k);
+#ifdef __HOST__
+    if (drawLight > 0.02f && getenv("HK_LIGHTLOG")) fprintf(stderr, "[light f%d] %s z=%.2f light=%.2f\n", uo_frame, o->name, obj_z(o), drawLight);
+#endif
     if (drawLight > 0.02f && o->flash <= 0) {      // the light added over the object's own pixels, as the game's sprite adds it
         lightPass = true; gfx_additive(true); draw_obj_(o, x, y, k); gfx_additive(false); lightPass = false;
     }
@@ -1874,7 +1897,8 @@ static void draw_obj_(UObj *o, float x, float y, float k) {      // k: screen sc
         float r = o->tintR, g = o->tintG, b = o->tintB, al = o->tintA;
         if (o->sr.has) { r *= o->sr.r; g *= o->sr.g; b *= o->sr.b; al *= o->sr.a; }
         if (o->sr.lit && !o->hud) { r *= uo_ambient[0]; g *= uo_ambient[1]; b *= uo_ambient[2]; }
-        if (lightPass) spr_draw_solid(ss, gf, x, y, scx, scy, o->wrz, lightRGB[0], lightRGB[1], lightRGB[2], al * drawLight);
+        if (lightPass) { float a4[4]; light_corners(ss, gf, x, y, scx, scy, k, o, a4); for (int i = 0; i < 4; i++) a4[i] *= al;
+                         spr_draw_solid4(ss, gf, x, y, scx, scy, o->wrz, lightRGB[0], lightRGB[1], lightRGB[2], a4); }
         else spr_draw_col(ss, gf, x, y, scx, scy, o->wrz, r, g, b, al, o->flash > 0 ? 0.75f : 0);
         if (o->geoDraw && !lightPass) { extern void comps_geo_bug_draw(UObj *, float, float, float); comps_geo_bug_draw(o, x, y, PPU * k); }
     } else if (o->sr.has && o->sr.en && o->sr.frame >= 0 && !o->sr.cutout) {
@@ -1884,7 +1908,9 @@ static void draw_obj_(UObj *o, float x, float y, float k) {      // k: screen sc
         if (o->overlay) a *= 0.35f;
         float r = o->sr.r * o->tintR, g = o->sr.g * o->tintG, b = o->sr.b * o->tintB;
         if (o->sr.lit && !o->hud) { r *= uo_ambient[0]; g *= uo_ambient[1]; b *= uo_ambient[2]; }
-        if (a > 0.01f && lightPass) spr_draw_solid(ss, o->sr.frame, x, y, o->sr.fx ? -scx : scx, o->sr.fy ? -scy : scy, o->wrz, lightRGB[0], lightRGB[1], lightRGB[2], a * drawLight);
+        if (a > 0.01f && lightPass) { float a4[4], fsx = o->sr.fx ? -scx : scx, fsy = o->sr.fy ? -scy : scy;
+            light_corners(ss, o->sr.frame, x, y, fsx, fsy, k, o, a4); for (int i = 0; i < 4; i++) a4[i] *= a;
+            spr_draw_solid4(ss, o->sr.frame, x, y, fsx, fsy, o->wrz, lightRGB[0], lightRGB[1], lightRGB[2], a4); }
         else if (a > 0.01f) spr_draw_col(ss, o->sr.frame, x, y, o->sr.fx ? -scx : scx, o->sr.fy ? -scy : scy, o->wrz, r, g, b, a, o->flash > 0 ? 0.75f : 0);
     }
     if (o->tmp.has && o->tmp.en && o->tmp.text && !lightPass) draw_tmp(o, x, y, 16 * k);

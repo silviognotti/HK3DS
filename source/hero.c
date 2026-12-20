@@ -509,7 +509,7 @@ void hero_take_damage(float fromX, int amount, int hazardType) {
         if (getenv("HK_TANK") && P.health < 1) P.health = P.maxHealth;     /* test: hits and recoils happen, the Knight never dies */
 #endif
         P.focusing = false;
-        if (charm_damage_soul()) { P.soul += charm_damage_soul(); if (P.soul > game_soul_cap()) P.soul = game_soul_cap(); }
+        if (charm_damage_soul()) { extern void game_add_soul(int); game_add_soul(charm_damage_soul()); }
         uo_broadcast("HERO DAMAGED");
         if (P.health == 0) { C->dead = true; SetState(AS_NO_INPUT); ResetMotion(); game_hero_dead(); return; }
         if (hazardType == 2 || hazardType == 3 || hazardType == 5) DieFromHazard();
@@ -1033,7 +1033,7 @@ static void hero_fixed_(void);
 void hero_fixed(void) { uo_hero_query = true; hero_fixed_(); uo_hero_query = false; }
 static void hero_fixed_(void) {
 #ifdef __HOST__
-    { static int tr = -1; if (tr < 0) tr = getenv("HK_HEROTRACE") != NULL; if (tr) fprintf(stderr, "[hero] x=%.2f y=%.2f vx=%.2f vy=%.2f st=%d g=%.2f sd=%d ctl=%d wj=%d tw=%d%d ws=%d fall=%d ns=%d ai=%d lh=%d\n", P.x, P.y, P.vx, P.vy, P.state, P.gravityScale, C->superDashing, P.controlRelinquished, P.hasWalljump, P.touchingWallL, P.touchingWallR, C->wallSliding, C->falling, C->touchingNonSlider, P.acceptingInput, P.in.leftH); }
+    { static int tr = -1; if (tr < 0) tr = getenv("HK_HEROTRACE") != NULL; if (tr) fprintf(stderr, "[hero] x=%.2f y=%.2f vx=%.2f vy=%.2f st=%d g=%.2f sd=%d ctl=%d wj=%d tw=%d%d ws=%d fall=%d ns=%d ai=%d lh=%d hp=%d\n", P.x, P.y, P.vx, P.vy, P.state, P.gravityScale, C->superDashing, P.controlRelinquished, P.hasWalljump, P.touchingWallL, P.touchingWallR, C->wallSliding, C->falling, C->touchingNonSlider, P.acceptingInput, P.in.leftH, P.health); }
     {   // HK_WALLTRACE: in the air, holding toward a wall that is within 0.1: the gap, the contacts and whether the Knight clings
         static int tr = -1; if (tr < 0) tr = getenv("HK_WALLTRACE") != NULL;
         if (tr && !C->onGround && (P.in.rightH || P.in.leftH)) { float h = -1; bool r = P.in.rightH;
@@ -1261,8 +1261,9 @@ bool hero_can_dream_nail(void) {
            !C->hazardDeath && P.vy > -0.1f && !C->hazardRespawning && !C->recoilFrozen && !C->recoiling && !C->transitioning &&
            pd_bool("hasDreamNail") && C->onGround;
 }
-void hero_take_mp(int n) {                // PlayerData.TakeMP (soul vessels drain first)
-    if (P.soul <= 0 && pd_int("MPReserve") <= 0) return;
+void hero_take_mp(int n) {                // PlayerData.TakeMP (and MP DRAIN: the spare vessels wait a second)
+    extern void game_soul_spent(void); game_soul_spent();
+    if (P.soul <= 0) return;
     P.soul -= n; if (P.soul < 0) P.soul = 0;
 }
 void hero_start_mp_drain(float t) { P.drainMP = true; P.drainMPTimer = 0; P.mpDrained = 0; P.drainMPTime = t; P.focusMPAmount = pd_int("focusMP_amount"); if (P.focusMPAmount <= 0) P.focusMPAmount = 33; }

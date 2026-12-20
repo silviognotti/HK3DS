@@ -993,6 +993,15 @@ static bool shade_marker_closest(const char *room, float px, float py, float *sx
     return got;
 }
 
+// The room's bench as an object its scripts can find and switch off (uo_load_room calls this before they start): the
+// Crystal Guardian's arena (Mines_18) hides "RestBench" until he's beaten, showing a dummy bench he sleeps on (issue
+// #49: the bench worked mid-fight). The bench itself is drawn into the room; a scene's own RestBench object wins
+void game_room_stand_ins(void) {
+    for (int i = 0; i < R.nents; i++) if (R.ents[i].kind == EK_BENCH) {
+        UObj *b = uo_alloc_pseudo("RestBench"); if (b) { snprintf(b->tag, sizeof b->tag, "RespawnPoint"); b->lx = R.ents[i].x; b->ly = R.ents[i].y; }
+        break; }
+}
+
 // NonSlider walls (romfs:/text/nonslider.txt)
 bool game_nonslider(float x0, float y0, float x1, float y1) {
     static char cur[40]; static float (*bx)[4]; static int nb, cap;
@@ -1028,7 +1037,42 @@ static void soul_limiter(bool on) {
     if (getenv("HK_FSMTRACE")) fprintf(stderr, "[soul] limiter %s, soul %d\n", on ? "on" : "off", P.soul);
 #endif
 }
-void game_add_soul(int n) { P.soul += n; if (P.soul > game_soul_cap()) P.soul = game_soul_cap(); }
+// Spare soul vessels (issue #47): PlayerData.AddMPCharge puts what the vessel can't hold into MPReserve, up to
+// MPReserveMax (33 for each three vessel fragments); the HUD's "Vessel Drain" pours it back into the vessel, 1 soul a
+// frame, starting a second after soul was last spent
+static float reservePause;
+void game_soul_spent(void) { reservePause = 1; }
+void game_add_soul(int n) {
+    int cap = game_soul_cap();
+    if (n > 0 && P.soul + n > cap) {
+        int r = pd_int("MPReserve"), rm = pd_int("MPReserveMax");
+        if (r < rm && !pd_bool("soulLimited")) { r += n - (cap - P.soul); if (r > rm) r = rm; pd_set_int("MPReserve", r); }
+        P.soul = cap;
+    } else { P.soul += n; if (P.soul < 0) P.soul = 0; }
+}
+void game_soul_gain(void) {          // HeroController.SoulGain: a nail hit (less once the vessel is full)
+    game_add_soul(P.soul < game_soul_cap() ? charm_soul_per_hit(11) : 6 + (charm_on(20) ? 2 : 0) + (charm_on(21) ? 6 : 0));
+}
+void game_add_max_mp_reserve(int n) {    // HeroController.AddToMaxMPReserve (the third vessel fragment)
+    pd_set_int("MPReserveMax", pd_int("MPReserveMax") + n);
+    ach_award("SOULFUL"); if (pd_int("MPReserveMax") >= 99) { ach_award("WORLDSOUL"); pd_set_bool("vesselFragmentMax", true); }
+}
+// a disc drawn in rows, from the bottom up to `top` (the soul vessels' liquid level)
+static void hud_disc(float cx, float cy, float r, float top, u32 col) {
+    for (float y = cy + r - 1; y >= top - 0.5f && y >= cy - r - 0.5f; y -= 1) {
+        float dy = y + 0.5f - cy, hw = r * r - dy * dy; if (hw <= 0) continue; hw = sqrtf(hw);
+        C2D_DrawRectSolid(cx - hw, y, 0.5f, hw * 2, 1, col);
+    }
+}
+static void soul_reserve_update(float dt) {
+    int r = pd_int("MPReserve"); if (r <= 0) return;
+    if (reservePause > 0) { reservePause -= dt; return; }
+    if (P.soul < game_soul_cap() && !P.drainMP) { P.soul++; pd_set_int("MPReserve", r - 1);
+#ifdef __HOST__
+        if (getenv("HK_SOULTRACE") && r - 1 == 0) fprintf(stderr, "[soul] reserve 0, soul %d\n", P.soul);
+#endif
+    }
+}
 int game_soul(void) { return P.soul; }
 void game_hud_out(bool out) { hudOut = out; }
 void game_set_bench_respawn(void) { hasBench = true; strncpy(benchRoom, R.id, 31); benchX = P.x; benchY = P.y; }
@@ -1127,6 +1171,7 @@ static bool dreamDeath, keepGeo;
 static bool in_dream_zone(void) { return !strcmp(game_map_zone(), "DREAM_WORLD") || !strcmp(game_map_zone(), "GODS_GLORY") || !strcmp(game_map_zone(), "WHITE_PALACE"); }
 void game_hero_dead(void) {
     P.dead = true; P.deadTimer = 0;
+    if (!(in_dream_zone() && pd_str("dreamReturnScene")[0])) pd_set_int("MPReserve", 0);    // Hero Death Anim: Drain Soul
     play_knight("Death", true);
     // dying in a dream (dream bosses, White Palace, Godhome's boss scenes) wakes the Knight where he entered it:
     // no Shade, no lost geo, charms keep their state
@@ -1218,7 +1263,7 @@ static void do_nail_hits(void) {
         if ((fl & 1) && !(P.slashAngle == 270 && (fl & 2))) hitSomething = true;
     }
     if (hitSomething) hero_slash_hit_enemy();      // NailSlash: recoil off what the slash touched
-    if (gainSoul) { P.soul += charm_soul_per_hit(SOUL_PER_HIT); if (P.soul > game_soul_cap()) P.soul = game_soul_cap(); }
+    if (gainSoul) game_soul_gain();
     if (!hitSomething && P.attackDir == 2) {
         // pogo off spikes
         for (int i = 0; i < R.nents; i++) {
@@ -1359,6 +1404,7 @@ static void player_frame(float dt, u32 down, u32 held, u32 up, circlePosition cp
     if (charm_hiveblood() && P.health < P.maxHealth && !P.dead) {      // Hive Health Regen: a mask grows back after 10 s unhurt
         hiveT += dt; if (hiveT >= 10) { hiveT = 0; P.health++; sfx_play("focus_health_heal", 0.6f); }
     } else hiveT = 0;
+    soul_reserve_update(dt);
     hero_update(dt, &in);
 }
 
@@ -1800,6 +1846,7 @@ static void update_entities(float dt) {
                 }
                 break;
             case EK_BENCH:
+                { UObj *rb = uo_find("RestBench"); if (rb && !uo_active(rb)) break; }     // switched off (issue #49)
                 if (touch && P.onGround && !P.sitting && (keysDownCache & KEY_DUP) && !P.c.attacking && P.state != AS_NO_INPUT) {
                     hero_relinquish_control();
                     P.sitting = true; game_charm_update(); game_max_health(); hero_set_position(e->x, P.y);
@@ -2488,6 +2535,14 @@ void game_draw_top(void) {
                 C2D_DrawRectSolid(cx - hw, y, 0.5f, hw * 2, 1, col);
             }
         }
+        { int rm = pd_int("MPReserveMax"), r = pd_int("MPReserve");     // spare soul vessels: small orbs under the vessel
+          for (int v = 0; v * 33 < rm && v < 3; v++) {
+              float vx = 16 + v * 13, vy = 66, vr = 5;
+              int fill = r - v * 33; if (fill > 33) fill = 33; if (fill < 0) fill = 0;
+              hud_disc(vx, vy, vr + 1, vy - vr - 1, C2D_Color32(150, 150, 160, (int)(hudAlpha * 230)));
+              hud_disc(vx, vy, vr, vy - vr, C2D_Color32(20, 20, 26, (int)(hudAlpha * 240)));
+              if (fill > 0) hud_disc(vx, vy, vr - 0.5f, vy + vr - 2 * vr * fill / 33.0f, C2D_Color32(235, 235, 240, (int)(hudAlpha * 245)));
+          } }
         int hi = spr_anim(&A.hud, "Health Idle"), he = spr_anim(&A.hud, "Health Empty");
         for (int i = 0; i < P.maxHealth; i++) {
             int a = i < P.health ? hi : he;

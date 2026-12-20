@@ -35,6 +35,22 @@ Everything in those rooms runs the game's own scripts (PlayMaker state machines 
 - **Music**: each room's music and ambience follow the game's music cues and music regions.
 - Glow and light sprites are drawn with additive blending, like in the game.
 
+## v1.2.6: spare soul vessels, the Crystal Guardian's bench, the Dream Nail monument, the Knight's light on statues
+- **Spare Soul Vessels work** (issue #47). Three Vessel Fragments now add a spare vessel (the HUD's message calls
+  AddToMaxMPReserve, which the port didn't have: the fragments went back to 0 and nothing else happened). Soul the
+  vessel can't hold fills the spare vessels, and a second after soul is spent they pour it back, as the game's HUD does.
+  The spare vessels show as small orbs under the soul vessel; dying empties them.
+- **The Crystal Guardian's bench can't be used until he's beaten** (issue #49). His arena hides the real bench and
+  shows a dummy one he sleeps on; the port's bench ignored that, so the Knight could rest (and save) mid-fight. Room
+  scripts can now switch a room's bench off.
+- **The Dream Nail monument no longer blinds you** (issue #51, RestingGrounds_04). The cage that closes around the
+  Knight flashes white and fades in 0.6 s; that animation wasn't exported, so a full-screen white glow stayed and hid
+  the Knight and the plaque. (Inspect the plaque with Up to go on.) Updating exports that one room again.
+- **The Knight's light falls off across big objects** (issue #42). Objects just behind him are lit by his glow; each
+  was lit evenly by what fell on its middle, so the Crossroads statues by the stag station lit up from head to ground
+  as he came near. The light is now worked out at each corner.
+- Regression suite: the Crystal Guardian's bench and spare soul.
+
 ## v1.2.5: battle gates, lifts, spell pickups, Crystal Heart on walls, the shade's place, the whole map, remapping
 - **Arena gates open when their enemy dies** (issue #40, and Reddit reports). A fight with a single enemy, like the Soul
   Twister on the City of Tears rooftop (Ruins1_09), waits for the enemy's death message, "KILLED", sent by the enemy's
