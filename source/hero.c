@@ -653,8 +653,11 @@ void hero_regain_control(void) {
 
 /* ---------------- scene entry (HeroController.EnterScene) ---------------- */
 static int enterFlags; static float enterGx, enterGy, enterOx, enterOy;
+static bool exitedSuperDashing;          // HeroController.exitedSuperDashing: left the last room in a superdash
+void hero_set_superdash_exit(bool on) { exitedSuperDashing = on; }
 void hero_enter_scene(GatePos pos, float gx, float gy, float ox, float oy, int flags) {
     enterFlags = flags; enterGx = gx; enterGy = gy; enterOx = ox; enterOy = oy;
+    if (pos != GP_LEFT && pos != GP_RIGHT) exitedSuperDashing = false;    // only a side entry carries a superdash on
     ResetMotion(); P.airDashed = false; P.doubleJumped = false; ResetHardLandingTimer(); ResetAttacksDash();
     P.acceptingInput = false;
     // gravity already off with nothing to restore (a cutscene that set the Knight's gravity scale to 0 was cut off by the
@@ -674,7 +677,13 @@ void hero_enter_scene(GatePos pos, float gx, float gy, float ox, float oy, int f
     P.px = P.x; P.py = P.y;
 }
 
+static bool entryHeld;                   // the room is still black, settling after its load: the entry waits
+void hero_hold_entry(bool hold) { entryHeld = hold; }
 static void enter_update(float dt) {
+    // HeroController.EnterScene starts its wait as the room is shown: on a slow console the load and the first frames
+    // unpacking the room's art (black, settling) took longer than that wait, and the Knight walked in and took input,
+    // even damage, before the room could be seen (issue #55)
+    if (entryHeld && P.enterPhase == 1) return;
     if (P.enterPhase == 100) {          // hazard respawn clip
         P.enterT -= dt;
         if (P.enterT <= 0) { C->hazardRespawning = false; P.enterPhase = 0; FinishedEnteringScene(false); }
@@ -693,7 +702,12 @@ static void enter_update(float dt) {
         else if (P.enterPhase == 2 && P.enterT >= TIME_TO_ENTER_SCENE_BOT) { P.transVx = P.vx; P.transVy = 0; AffectedByGravity(true); P.trans = TS_DROPPING_DOWN; P.enterPhase = 3; }
         break;
     case GP_LEFT: case GP_RIGHT:
-        if (P.enterPhase == 1 && P.enterT >= 0.365f) { P.transVx = P.gatePos == GP_LEFT ? RUN_SPEED : -RUN_SPEED; P.transVy = 0; P.trans = TS_ENTERING_SCENE; P.enterPhase = 2; P.enterT = 0; AffectedByGravity(true); }
+        if (P.enterPhase == 1 && P.enterT >= 0.365f && exitedSuperDashing) {   // proxyFSM HeroCtrl-EnterSuperDash, 0.25 s, then entered
+            P.acceptingInput = false; P.enterPhase = 5; P.enterT = 0;
+            { UObj *h = uo_hero(); if (h) uo_send_event(h, "ENTER SUPER DASH"); }
+        }
+        else if (P.enterPhase == 5 && P.enterT >= 0.25f) { P.enterPhase = 0; FinishedEnteringScene(false); }
+        else if (P.enterPhase == 1 && P.enterT >= 0.365f) { P.transVx = P.gatePos == GP_LEFT ? RUN_SPEED : -RUN_SPEED; P.transVy = 0; P.trans = TS_ENTERING_SCENE; P.enterPhase = 2; P.enterT = 0; AffectedByGravity(true); }
         else if (P.enterPhase == 2 && P.enterT >= 0.33f + horExtra) { P.enterPhase = 0; FinishedEnteringScene(true); }
         break;
     default:   // door
@@ -716,6 +730,10 @@ static void FinishedEnteringScene(bool setHazardMarker) {
     P.animWaitingToEnter = false;
     pd_set_bool("disablePause", false);     // HeroController.FinishedEnteringScene: whatever was cut off by the room change, pausing works again
     C->transitioning = false; P.trans = TS_WAITING_TO_TRANSITION; P.stopWalkingOut = false;
+    if (exitedSuperDashing && C->superDashing) {   // still superdashing: no control until the dash ends (its Regain Control)
+        exitedSuperDashing = false; P.controlRelinquished = true; P.acceptingInput = false; return;
+    }
+    exitedSuperDashing = false;
     // HK: SetStartingMotionState then gravity on, then AcceptInput
     P.state = AS_NO_INPUT;              // CanExitNoInput: allowed (not dead, not hazard respawning)
     SetStartingMotionState();
@@ -833,12 +851,41 @@ static void hero_update_(float dt, const HeroInput *in) {
     }
     if (P.parryInvulnTimer > 0) P.parryInvulnTimer -= dt;
     // nail art charge (HeroController.Update): hold the nail with a nail art learnt
+    // The timer is left as it is on letting go: the Nail Arts script asks CanNailArt on the release, which reads it and
+    // sets it to 0. Zeroed here first (this runs before the scripts), a charged nail art never came out: only the
+    // plain slash (issue #60). The glow at half a second (NA Charge) and the charged flash (NA Charged) with their sounds
     P.nailChargeTime = pd_bool("equippedCharm_26") ? 0.75f : 1.35f;
-    if (in->atkH && !C->attacking && !P.controlRelinquished && !C->recoiling && !C->recoilingLeft && !C->recoilingRight && pd_bool("hasNailArt")) {
-        if (!C->nailCharging && P.nailChargeTimer == 0) { }
-        C->nailCharging = true; P.nailChargeTimer += dt;
-        if (P.nailChargeTimer >= P.nailChargeTime && !P.nailCharged) { P.nailCharged = true; sfx_play("hero_nail_art_charge_complete", 1.0f); game_shake(0.1f); }
-    } else if (C->nailCharging || P.nailChargeTimer != 0) { C->nailCharging = false; P.nailCharged = false; if (!in->atkH) P.nailChargeTimer = 0; }
+    {   static int chargeSnd = -1;
+        UObj *h = uo_hero(), *fx = h ? uo_find_child(h, "Effects") : NULL;
+        UObj *fxCharge = fx ? uo_find_child(fx, "NA Charge") : NULL, *fxCharged = fx ? uo_find_child(fx, "NA Charged") : NULL;
+        bool chargeOn = fxCharge && fxCharge->activeSelf;
+        if (in->atkH && !C->attacking && !P.controlRelinquished && !C->recoiling && !C->recoilingLeft && !C->recoilingRight && pd_bool("hasNailArt") && !game_is_paused()) {
+            C->nailCharging = true; P.nailChargeTimer += dt;
+        } else if (C->nailCharging || P.nailChargeTimer != 0) {
+            if (chargeOn) { uo_set_active(fxCharge, false); chargeOn = false; }
+            C->nailCharging = false;
+            if (chargeSnd >= 0) { sfx_loop_stop(chargeSnd); chargeSnd = -1; }
+        }
+        if (C->nailCharging && P.nailChargeTimer > 0.5f && !chargeOn && P.nailChargeTimer < P.nailChargeTime) {
+            if (fxCharge) uo_set_active(fxCharge, true);
+            chargeOn = true;
+            if (chargeSnd < 0) { sfx_play("hero_nail_art_charge_initiate", 1.0f); chargeSnd = sfx_loop_start("hero_nail_art_charge_loop", 1.0f, 1.0f); }
+        }
+        if (chargeOn && (!C->nailCharging || P.nailChargeTimer > P.nailChargeTime)) {
+            if (fxCharge) uo_set_active(fxCharge, false);
+            if (chargeSnd >= 0) { sfx_loop_stop(chargeSnd); chargeSnd = -1; }
+        }
+        if (!P.nailCharged && P.nailChargeTimer >= P.nailChargeTime) {
+            P.nailCharged = true;
+            if (fxCharged) { uo_set_active(fxCharged, true); if (fxCharged->an.has) uo_anim_play_frame(fxCharged, 0); }
+            sfx_play("hero_nail_art_charge_complete", 1.0f); game_shake(0.1f);
+            C->nailCharging = true;
+        }
+        if (P.nailCharged && (P.nailChargeTimer < P.nailChargeTime || !C->nailCharging)) {
+            P.nailCharged = false;
+            if (fxCharged && fxCharged->activeSelf) uo_set_active(fxCharged, false);
+        }
+    }
     anim_update(&P.anim, dt);
     anim_update(&P.slashFx, dt);
     if (P.slashing && P.slashFx.done) P.slashAnimDone = true;
@@ -1033,7 +1080,7 @@ static void hero_fixed_(void);
 void hero_fixed(void) { uo_hero_query = true; hero_fixed_(); uo_hero_query = false; }
 static void hero_fixed_(void) {
 #ifdef __HOST__
-    { static int tr = -1; if (tr < 0) tr = getenv("HK_HEROTRACE") != NULL; if (tr) fprintf(stderr, "[hero] x=%.2f y=%.2f vx=%.2f vy=%.2f st=%d g=%.2f sd=%d ctl=%d wj=%d tw=%d%d ws=%d fall=%d ns=%d ai=%d lh=%d hp=%d\n", P.x, P.y, P.vx, P.vy, P.state, P.gravityScale, C->superDashing, P.controlRelinquished, P.hasWalljump, P.touchingWallL, P.touchingWallR, C->wallSliding, C->falling, C->touchingNonSlider, P.acceptingInput, P.in.leftH, P.health); }
+    { static int tr = -1; if (tr < 0) tr = getenv("HK_HEROTRACE") != NULL; if (tr) fprintf(stderr, "[hero] x=%.2f y=%.2f vx=%.2f vy=%.2f st=%d g=%.2f sd=%d ctl=%d wj=%d tw=%d%d ws=%d fall=%d ns=%d ai=%d lh=%d hp=%d rc=%d%d\n", P.x, P.y, P.vx, P.vy, P.state, P.gravityScale, C->superDashing, P.controlRelinquished, P.hasWalljump, P.touchingWallL, P.touchingWallR, C->wallSliding, C->falling, C->touchingNonSlider, P.acceptingInput, P.in.leftH, P.health, C->recoilingLeft, C->recoilingRight); }
     {   // HK_WALLTRACE: in the air, holding toward a wall that is within 0.1: the gap, the contacts and whether the Knight clings
         static int tr = -1; if (tr < 0) tr = getenv("HK_WALLTRACE") != NULL;
         if (tr && !C->onGround && (P.in.rightH || P.in.leftH)) { float h = -1; bool r = P.in.rightH;
@@ -1041,6 +1088,10 @@ static void hero_fixed_(void) {
                 fprintf(stderr, "[wall] x=%.3f gap=%.4f contacts=%d touching=%d sliding=%d falling=%d\n", P.x, h, P.contacts, C->touchingWall, C->wallSliding, C->falling); } }
 #endif
     if (P.freezeT > 0) return;
+    // through a doorway the Knight waits where EnterScene put him (on the ground under the door) until he has entered:
+    // not pushed about by the room's colliders meanwhile. The City lift's cabin starts filled by a block its script
+    // switches off as it takes him; pushed out of it first, he ended under the lift and fell down the shaft (issue #48)
+    if (C->transitioning && P.trans == TS_WAITING_TO_ENTER_LEVEL && P.gatePos == GP_DOOR) return;
     conveyor_late();
     if (C->recoilingLeft || C->recoilingRight) { if (P.recoilSteps <= RECOIL_HOR_STEPS) P.recoilSteps++; else CancelRecoilHorizontal(); }
     if (C->dead) { P.vx = P.vy = 0; }

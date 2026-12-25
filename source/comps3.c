@@ -54,6 +54,7 @@ typedef struct { int state; float t, maxSpeed, vx, actT; bool alive, landed, rev
 typedef struct { bool activated; float t; float px, py; UObj *spr; } VP;   // VinePlatform
 typedef struct { bool activated, completed, glowUp, doneGlow; int state; float t; } DP;       // DreamPlant
 typedef struct { bool picked, active, canPick; int state; float t; float x0, y0, x1, y1, hx, hy; } DO;   // DreamPlantOrb
+typedef struct { int state; float timer, idle, lerp, accel, zx, zy, sx, sy; bool started; } SGO;          // SpellGetOrb
 static UObj *dreamPlant;
 typedef struct { bool setup, running; float init[4], from[4], to[4], t, time, delay; } CFD;   // ColorFader
 
@@ -102,6 +103,7 @@ void comp3_awake(UObj *o, UComp *c) {
         case C_PSRECYCLE: c->st = calloc(1, sizeof(float)); break;
         case C_SENDONENABLE: c->st = calloc(1, sizeof(int)); break;
         case C_SPAWNJAR: { SJ *j = calloc(1, sizeof(SJ)); j->tmpl = -1; c->st = j; break; }
+        case C_SPELLORB: c->st = calloc(1, sizeof(SGO)); break;
         case C_SPATTER: c->st = calloc(1, sizeof(SPT)); ((SPT *)c->st)->scale = fr3(ff3(c, "scaleModifierMin", 0.7f), ff3(c, "scaleModifierMax", 1.3f)); break;
         case C_SCUTTLER: c->st = calloc(1, sizeof(SC)); break;
         case C_VINEPLAT: c->st = calloc(1, sizeof(VP)); break;
@@ -136,6 +138,12 @@ bool comp3_pbi_set(UObj *o, bool val) {
 
 void comp3_enable(UObj *o, UComp *c) {
     switch (c->type) {
+        case C_SPELLORB: { SGO *g = c->st; if (!g) break;   // SpellGetOrb.OnEnable: bursts out from where it is (the spell's orbs)
+            g->state = 0; g->timer = 0; g->lerp = 0; g->accel = 0.5f; o->sr.en = true;
+            g->sx = uo_wx(o); g->sy = uo_wy(o);
+            float sp = fr3(3, 20), an = fr3(0, 360) * 3.14159265f / 180;
+            if (o->rb.has) { o->rb.vx = sp * cosf(an) * 1.25f; o->rb.vy = sp * sinf(an); }
+            break; }
         case C_PSRECYCLE: { float *t = c->st; if (t) *t = 1.5f; break; }    // the particles aren't simulated: recycle after their usual life
         case C_SENDONENABLE: { int *n = c->st; if (n) *n = 0; break; }
         case C_SPAWNJAR: { SJ *j = c->st; if (!j) break;      // appears above the arena, waits, then drops
@@ -180,6 +188,10 @@ int gg_door_tier(UObj *d) {
     return tier;
 }
 void comp3_start(UObj *o, UComp *c) {
+    if (c->type == C_SPELLORB) { SGO *g = c->st; if (!g || g->started) return; g->started = true;   // SpellGetOrb.Start
+        uo_set_world_pos(o, uo_wx(o) + fr3(-0.1f, 0.1f), uo_wy(o) + fr3(-0.2f, 0.2f));
+        g->idle = fr3(2.5f, 4.5f); float s = fr3(0.3f, 0.7f); o->sx = o->sy = s;
+        return; }
     if (c->type == C_COLORFADER) { cf_setup(o, c); return; }
     if (c->type == C_ACTIONICON) {    // the button prompt shows the 3DS button for its action instead of the PC key
         static const char *btn[] = { "B", "Y", "R", "ZL", "A", "L", "SEL", "A", "B", "X", "Up", "Down", "Left", "Right", "ZR", "L", "R" };
@@ -256,6 +268,31 @@ void comps_end_boss_scene(void) {
 void comps_spawnjar_set(UObj *o, int tmpl, int hp) { UComp *c = uo_comp(o, C_SPAWNJAR); if (c && c->st) { ((SJ *)c->st)->tmpl = tmpl; ((SJ *)c->st)->hp = hp; } }
 void comp3_update(UObj *o, UComp *c, float dt) {
     switch (c->type) {
+        case C_SPELLORB: { SGO *g = c->st; if (!g) break;
+            // SpellGetOrb.Update: drifts out, then zooms back to where it came from and is collected (its sprite off, its
+            // trail off, its "orb get" flash on). Not run, all of the spell cutscene's orbs stayed where they began: a white
+            // ball left over the Knight after he got Desolate Dive
+            if (g->state == 0) {
+                if (g->idle <= 0) g->idle = fr3(2.5f, 4.5f);
+                if (g->timer >= g->idle) {
+                    if (o->rb.has) o->rb.vx = o->rb.vy = 0;
+                    UObj *tr = fref3(o, c, "trailObject"); if (tr) uo_set_active(tr, true);
+                    g->zx = uo_wx(o); g->zy = uo_wy(o); g->state = 1;
+                    if (fb3(c, "trackToHero", false)) { g->sx = uo_hero_x(); g->sy = uo_hero_y() - 0.5f; }
+                } else g->timer += dt;
+            } else if (g->state == 1) {
+                float t = g->lerp > 1 ? 1 : g->lerp;
+                uo_set_world_pos(o, g->zx + (g->sx - g->zx) * t, g->zy + (g->sy - g->zy) * t);
+                g->lerp += dt * g->accel; g->accel += dt * 12;
+                if (g->lerp >= 1) {
+                    g->state = 2; if (o->rb.has) o->rb.vx = o->rb.vy = 0;
+                    o->sr.en = false;
+                    UObj *tr = fref3(o, c, "trailObject"), *og = fref3(o, c, "orbGetObject");
+                    if (tr) uo_set_active(tr, false);
+                    if (og) uo_set_active(og, true);
+                }
+            }
+            break; }
         case C_SPAWNJAR: { SJ *j = c->st; if (!j) break;
             if (j->phase == 0) { j->t -= dt; if (j->t <= 0) {
                     for (int i = 0; i < o->ncol; i++) o->col[i].en = true;

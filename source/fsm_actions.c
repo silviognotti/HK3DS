@@ -1427,7 +1427,10 @@ void act_enter(Fsm *f, FsmAct *a) {
     /* --- animation --- */
     case A_Tk2dPlayAnimation: o = GO("gameObject"); if (o && o->an.has) uo_anim_play(o, PS("clipName", NULL), false); FIN(); break;
     case A_Tk2dPlayAnimationWithEvents: o = GO("gameObject");
-        if (o && o->an.has) { uo_anim_play(o, PS("clipName", NULL), false); tk_delegates(f, a, o); }
+        // the callbacks first: a clip the export doesn't have (or one with no frames) completes as it's played, and with the
+        // callbacks set after that, the script waited for good (a cutscene that never ends, the Knight held where he stood)
+        if (o && (o->an.has || o == uo_hero())) { tk_delegates(f, a, o); uo_anim_play(o, PS("clipName", NULL), false); }
+        else if (EV("animationCompleteEvent")) { FIN(); ev(f, EV("animationCompleteEvent")); break; }   // nothing to animate: done
         if (!EV("animationTriggerEvent") && !EV("animationCompleteEvent")) FIN();   // nothing to wait for
         break;
     case A_Tk2dWatchAnimationEvents: o = GO("gameObject"); a->o0 = o; if (o && (o->an.has || o == uo_hero())) tk_delegates(f, a, o); break;

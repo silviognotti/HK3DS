@@ -57,7 +57,7 @@ CompType comp_type_of(const char *cls) {
         { "DeactivateAfterDelay", C_DEACTDELAY }, { "DisableAfterTime", C_DISABLETIME }, { "SnapToGround", C_SNAPGROUND },
         { "SoulOrb", C_SOULORB }, { "ScuttlerControl", C_SCUTTLER }, { "EventRegister", C_EVENTREG }, { "VinePlatform", C_VINEPLAT },
         { "VinePlatformCut", C_VINECUT }, { "SteepSlope", C_STEEPSLOPE }, { "EnemyKillEventListener", C_KILLLISTENER }, { "DreamPlant", C_DREAMPLANT }, { "DreamPlantOrb", C_DREAMORB }, { "EnemyDreamnailReaction", C_DREAMREACT }, { "InfectedEnemyEffects", C_INFECTEDFX }, { "EnemyHitEffectsUninfected", C_UNINFFX },
-        { "EnemyHitEffectsShade", C_UNINFFX }, { "EnemyHitEffectsGhost", C_UNINFFX }, { "EnemyHitEffectsArmoured", C_UNINFFX }, { "SimpleSpriteFade", C_SPRFADE }, { "BigCentipede", C_CENTIPEDE }, { "BigCentipedeSection", C_CENTISECTION }, { "BossSceneController", C_BOSSSCENE }, { "BossSequenceDoor", C_BOSSSEQDOOR }, { "SpatterOrange", C_SPATTER }, { "ColorFader", C_COLORFADER }, { "ActionButtonIcon", C_ACTIONICON }, { "WaveEffectControl", C_WAVE }, { "ParticleSystemAutoRecycle", C_PSRECYCLE }, { "ParticleSystemAutoDestroy", C_PSRECYCLE }, { "SendPlaymakerEventOnEnable", C_SENDONENABLE }, { "SpawnJarControl", C_SPAWNJAR },
+        { "EnemyHitEffectsShade", C_UNINFFX }, { "EnemyHitEffectsGhost", C_UNINFFX }, { "EnemyHitEffectsArmoured", C_UNINFFX }, { "SimpleSpriteFade", C_SPRFADE }, { "BigCentipede", C_CENTIPEDE }, { "BigCentipedeSection", C_CENTISECTION }, { "BossSceneController", C_BOSSSCENE }, { "BossSequenceDoor", C_BOSSSEQDOOR }, { "SpatterOrange", C_SPATTER }, { "ColorFader", C_COLORFADER }, { "ActionButtonIcon", C_ACTIONICON }, { "WaveEffectControl", C_WAVE }, { "ParticleSystemAutoRecycle", C_PSRECYCLE }, { "ParticleSystemAutoDestroy", C_PSRECYCLE }, { "SendPlaymakerEventOnEnable", C_SENDONENABLE }, { "SpawnJarControl", C_SPAWNJAR }, { "SpellGetOrb", C_SPELLORB },
     };
     for (unsigned i = 0; i < sizeof m / sizeof *m; i++) if (!strcmp(m[i].n, cls)) return m[i].t;
     return C_UNKNOWN;
@@ -190,6 +190,27 @@ static void hm_send_killed(HM *h) {
     UObj *t = h->sendKilledTo;
     if (!t && h->sendKilledToName[0]) t = uo_find(h->sendKilledToName);
     if (t) uo_send_event(t, "KILLED");
+}
+// up to v1.2.4 that KILLED was never sent, while the enemy's death was saved: back in its room the enemy stays dead and
+// its battle starts again with no one to kill, the gate shut for good (the Soul Twister in Ruins1_09). A saved-dead enemy
+// whose battle keeps a save state that says it isn't done yet tells the battle now (once its script is listening)
+static struct { UObj *t; int at; char room[32]; } killedQ[8]; static int nKilledQ;
+static void hm_killed_unheard(UObj *o, HM *h) {
+    extern void hk_log(const char *, ...);
+    UObj *t = h->sendKilledTo;
+    if (!t && h->sendKilledToName[0]) t = uo_find(h->sendKilledToName);
+    UComp *pc = t ? uo_comp(t, C_PBI) : NULL; if (!pc || nKilledQ >= 8 || jbool(jget(pc->f, "dontSave"), false)) return;
+    char k[96]; pbi_key(t, pc, k, sizeof k); if (pd_bool(k)) return;      // the battle is recorded done: nothing to tell
+    killedQ[nKilledQ].t = t; killedQ[nKilledQ].at = uo_frame + 10;
+    snprintf(killedQ[nKilledQ].room, sizeof killedQ[0].room, "%s", uo_room_name()); nKilledQ++;
+    hk_log("save: %s recorded dead, its battle %s not: KILLED sent", o->name, t->name);
+}
+static void hm_killed_queue(void) {
+    for (int i = 0; i < nKilledQ; i++) {
+        if (strcmp(killedQ[i].room, uo_room_name())) { killedQ[i] = killedQ[--nKilledQ]; i--; continue; }
+        if (uo_frame < killedQ[i].at) continue;
+        uo_send_event(killedQ[i].t, "KILLED"); killedQ[i] = killedQ[--nKilledQ]; i--;
+    }
 }
 void hm_set_send_killed_to(UObj *o, UObj *t) { HM *h = hm_of(o); if (h && t) { h->sendKilledTo = t; h->sendKilledToName[0] = 0; } }
 void hm_die(UObj *o, float direction, AttackType type) {
@@ -749,7 +770,7 @@ void comp_start(UObj *o, UComp *c) {
     switch (c->type) {
         case C_PBI: {     // HealthManager.Start: an enemy recorded dead stays gone
             HM *h = hm_of(o); char k[96]; pbi_key(o, c, k, sizeof k);
-            if (h && pd_bool(k)) { h->isDead = true; uo_set_active(o, false); }
+            if (h && pd_bool(k)) { h->isDead = true; uo_set_active(o, false); hm_killed_unheard(o, h); }
             break; }
         case C_WALKER: { WK *w = c->st;
             if (w->facing == 0) w->facing = (o->sx * ff(c, "rightScale", 1) >= 0) ? 1 : -1;
@@ -1030,6 +1051,7 @@ void comp_free(UComp *c) { free(c->st); c->st = NULL; }
 /* ================= world-level checks each physics step ================= */
 void comps_fixed_world(float dt) {
     (void)dt;
+    if (nKilledQ) hm_killed_queue();
     float hx0, hy0, hx1, hy1, bx0, by0, bx1, by1;
     uo_hero_hurtbox(&hx0, &hy0, &hx1, &hy1);
     uo_hero_box(&bx0, &by0, &bx1, &by1);
@@ -1077,7 +1099,8 @@ void comps_fixed_world(float dt) {
 }
 
 // the Knight's nail: called by the game while the slash collider is active. Returns hit flags:
-// 1 = touched an enemy (layer 11) -> NailSlash recoil, 2 = it was a NonBouncer (no pogo), 4 = took damage
+// 1 = touched an enemy (layer 11) without its NonBouncer on -> NailSlash recoil, 2 = touched a NonBouncer enemy, 4 = took damage,
+// 8 = a bounce shroom, 16 = something a down-slash bounces off (enemies, and props on the Interactive Object layer)
 void comps_hit_taker(UObj *t, int damage, float dir, int atk, float mag, UObj *src) {
     UObj *q = t;
     for (int up = 0; q && up < 3; up++, q = q->parent) {
@@ -1101,6 +1124,13 @@ int uo_nail_hits(float x0, float y0, float x1, float y1, int swing, float angle,
                 if (ok) for (int k = 0; k < o->ncol; k++) if (uo_col_overlap_box(o, &o->col[k], x0, y0, x1, y1)) { res |= 8; comp2_shroom_nail(o, angle == 270); break; }
             }
         }
+        if (angle == 270 && o->layer == 17 && o->bank != 1 && !hm) {
+            // NailSlash: a down-slash also bounces off the hero-attack layer: the hazards that hurt enemies too (Crystal
+            // Peak's crystals, spikes kept as objects). Pogoing them wasn't possible, and the Pale Ore over Crystal Peak's
+            // crystals couldn't be reached (issue #63). Not the Knight's own attacks (his bank), not a NonBouncer
+            UComp *nb = uo_comp(o, C_NONBOUNCER); bool nbOn = nb && nb->en && fb(nb, "active", true);
+            if (!nbOn) for (int k = 0; k < o->ncol; k++) if (uo_col_overlap_box(o, &o->col[k], x0, y0, x1, y1)) { res |= 16; break; }
+        }
         if (!hm && !br && o->layer != 11 && !(o->nfsm && (o->layer == 0 || o->layer == 19 || o->layer == 12))) {
             // other layers: only objects whose scripts listen for TAKE DAMAGE (breakable walls are on the terrain
             // layer: without this the walls hiding secret areas - and the grubs in them - couldn't be broken).
@@ -1116,18 +1146,19 @@ int uo_nail_hits(float x0, float y0, float x1, float y1, int swing, float angle,
             fprintf(stderr, "[slash %d] box %.2f,%.2f..%.2f,%.2f vs %s aabb %.2f,%.2f..%.2f,%.2f touch %d\n", uo_frame, x0, y0, x1, y1, o->name, a, b, c2, d, touch); }
 #endif
         if (!touch) continue;
+        UComp *nbc = uo_comp(o, C_NONBOUNCER); bool nbOn = nbc && nbc->en && fb(nbc, "active", true);
         if (o->layer == 11 || hm) {
-            res |= 1;
-            UComp *nb = uo_comp(o, C_NONBOUNCER); if (nb && nb->en && fb(nb, "active", true)) res |= 2;
+            // NailSlash: an enemy recoils the Knight (side and up slashes) and a down-slash bounces off it, unless its NonBouncer is on
+            if (nbOn) res |= 2; else res |= 1 | 16;
         } else if (o->layer == 19) {
-            // NailSlash: the Interactive Object layer recoils the Knight as enemies do, and a down-slash bounces off it (geo
-            // rocks, barrels, infected blobs: the pogo). Not off what has its NonBouncer on (plants, levers, poles), and only
-            // off what the nail can hit here (a breakable, or scripts listening for TAKE DAMAGE): the layer also holds big triggers
+            // NailSlash: the Interactive Object layer only gives the down-slash bounce (geo rocks, barrels, infected blobs: the
+            // pogo); side slashes don't recoil off props (geo rocks and breakable walls recoil the Knight from their own scripts).
+            // Not off what has its NonBouncer on (plants, levers, poles), and only off what the nail can hit here (a breakable,
+            // or scripts listening for TAKE DAMAGE): the layer also holds big triggers
             if (!o->tdk) { o->tdk = 1; for (int k = 0; k < o->nfsm; k++) if (fsm_listens(o->fsm[k], "TAKE DAMAGE")) o->tdk = 2; }
-            UComp *nb = uo_comp(o, C_NONBOUNCER);
-            if ((br || o->tdk == 2) && !(nb && nb->en && fb(nb, "active", true))) res |= 1;
+            if ((br || o->tdk == 2) && !nbOn) res |= 16;
         }
-        if (br && o->lastSwing != swing) { o->lastSwing = swing; comp2_hit(o, angle, ATK_NAIL, uo_slash_obj()); res |= 1; continue; }
+        if (br && o->lastSwing != swing) { o->lastSwing = swing; comp2_hit(o, angle, ATK_NAIL, uo_slash_obj()); continue; }
         if (o->lastSwing != swing && (hm || o->nfsm || o->layer == 11)) {
             o->lastSwing = swing;
             uo_set_event_sender(uo_slash_obj());

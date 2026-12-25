@@ -727,6 +727,7 @@ static void enter_room(const char *id, const char *gate) {
         SH.active = true; SH.x = shadeX; SH.y = shadeY; SH.hp = 15; SH.facing = -1;
         anim_play(&SH.anim, &A.enemies, "Shade Idle", true);
     }
+    { extern void uo_refresh_terrain(void); uo_refresh_terrain(); }
     place_at_gate(gate);
     // gates the Knight arrives inside stay disarmed until he walks out of them
     for (int i = 0; i < R.nents && i < MAX_ENTS; i++) {
@@ -863,6 +864,7 @@ bool game_has_save(void) {
     fclose(f); return true;
 }
 
+void game_add_max_mp_reserve(int n);
 bool game_continue(void) {
     char sp[64]; slot_path(g_saveSlot, sp, sizeof sp);
     FILE *f = fopen(sp, "rb");
@@ -905,6 +907,22 @@ bool game_continue(void) {
             pd_set_bool("hasHuntersMark", false); pd_set_bool("killedHunterMark", false); pd_set_int("killsHunterMark", 1);
             pd_set_bool("hunterRewardOffered", false); pd_set_bool("pbi:Fungus1_08:Shiny Item HunterMark", false);
             hk_log("save: Hunter's Mark given early (journal %d/%d), taken back", pd_int("journalNotesCompleted"), pd_int("journalEntriesTotal"));
+        }
+    }
+    // up to v1.2.5 the third Vessel Fragment's message called AddToMaxMPReserve, which the port didn't have: the fragments
+    // went back to 0 and no spare vessel came (issue #58). Count the fragments the save has taken (their pickups, the Stag
+    // Nest's, the Seer's fifth reward, Sly's) and give the spare vessels that are missing
+    {
+        static const char *picks[] = { "pbi:Fungus1_13:Vessel Fragment", "pbi:Crossroads_37:Vessel Fragment", "pbi:Ruins2_09:Vessel Fragment",
+            "pbi:Deepnest_38:Vessel Fragment", "pbi:Abyss_04:Vessel Fragment", "vesselFragStagNest", "dreamReward5",
+            "slyVesselFrag1", "slyVesselFrag2", "slyVesselFrag3", "slyVesselFrag4" };
+        int n = 0; for (unsigned i = 0; i < sizeof picks / sizeof *picks; i++) if (pd_bool(picks[i])) n++;
+        int vessels = n / 3 > 3 ? 3 : n / 3;
+        if (pd_int("MPReserveMax") < vessels * 33) {
+            int had = pd_int("MPReserveMax");
+            while (pd_int("MPReserveMax") < vessels * 33) game_add_max_mp_reserve(33);
+            pd_set_int("vesselFragments", vessels < 3 ? n - vessels * 3 : 0);
+            hk_log("save: %d vessel fragments taken, spare soul %d -> %d", n, had, pd_int("MPReserveMax"));
         }
     }
     game_charm_update(); game_max_health();
@@ -1260,7 +1278,7 @@ static void do_nail_hits(void) {
     {   // converted enemies: HealthManager.Hit through the slash, NailSlash recoil unless a NonBouncer was down-slashed
         int fl = uo_nail_hits(x0, y0, x1, y1, P.swing, P.slashAngle, NAIL_DAMAGE);
         if (fl & 8) hero_slash_hit_shroom();       // a bounce shroom: before the plain recoil, which it overrides
-        if ((fl & 1) && !(P.slashAngle == 270 && (fl & 2))) hitSomething = true;
+        if (P.slashAngle == 270 ? (fl & 16) : (fl & 1)) hitSomething = true;   // props: only the down-slash bounce, no recoil
     }
     if (hitSomething) hero_slash_hit_enemy();      // NailSlash: recoil off what the slash touched
     if (gainSoul) game_soul_gain();
@@ -1758,7 +1776,9 @@ static void update_geo(float dt) {
         extern int uo_frame; static int tpDone;    // (tick: the room's frame, as [fsm N] counts)
         extern float hk_wall_x, hk_wall_y;          // "tick:wall": beside the first wall HK_FINDWALL found
         if (e && sscanf(e, "%d:wall", &at) == 1 && strstr(e, "wall") && hk_wall_x > 0) { tx = hk_wall_x; ty = hk_wall_y + 1.5f; if (uo_frame >= at && !tpDone) { tpDone = 1; P.hasWalljump = true; extern void hero_set_position(float, float); extern void hero_test_stop(void); hero_set_position(tx, ty); hero_test_stop(); fprintf(stderr, "[tp] wall %.1f,%.1f\n", tx, ty); } }
-        else if (e && sscanf(e, "%d:%f,%f", &at, &tx, &ty) == 3 && uo_frame >= at && !tpDone) { tpDone = 1; extern void hero_set_position(float, float); extern void hero_test_stop(void); hero_set_position(tx, ty); hero_test_stop(); } }
+        else if (e) {                               // several: "tick:x,y;tick:x,y"
+            const char *q = e; for (int k = 0; q && k < tpDone; k++) { q = strchr(q, ';'); if (q) q++; }
+            if (q && sscanf(q, "%d:%f,%f", &at, &tx, &ty) == 3 && uo_frame >= at) { tpDone++; extern void hero_set_position(float, float); extern void hero_test_stop(void); hero_set_position(tx, ty); hero_test_stop(); } } }
       { extern int uo_frame; static int died; e = getenv("HK_DIE");     // "tick": the Knight takes a fatal hit (tests)
         if (e && !died && uo_frame >= atoi(e)) { died = 1; extern void hero_take_damage(float, int, int); hero_take_damage(P.x - 1, 99, 1); } }
       e = getenv("HK_GOTO"); char gt[32];          // "tick:Scene:gate" (several, comma-separated): a room transition (tests)
@@ -1921,10 +1941,13 @@ static void update_entities(float dt) {
                         // cast in progress (control, animation and gravity back). Not sent, a fireball cast at an exit carried on in
                         // the next room with control given back: the recoil state held him in the air, only able to move sideways.
                         // A dive (Desolate Dive) is left running: it carries on down through the next room as before.
-                        { UObj *kh = uo_hero();
-                          if (kh && !P.c.spellQuake) for (int k = 0; k < kh->nfsm; k++)
-                              if (kh->fsm[k]->name && !strcmp(kh->fsm[k]->name, "Spell Control") && strcmp(fsm_state_name(kh->fsm[k]), "Inactive"))
-                                  fsm_event(kh->fsm[k], "LEAVING SCENE"); }
+                        // Crystal Heart: GameManager.BeginSceneTransition notes a superdash (exitedSuperDashing), LEAVING SCENE cancels
+                        // it, and the next room's side entry starts it again (ENTER SUPER DASH) instead of walking in (issue #59: it
+                        // ended at every exit, into the spikes on the way to Isma's Grove)
+                        { UObj *kh = uo_hero(); extern void hero_set_superdash_exit(bool);
+                          hero_set_superdash_exit(P.c.superDashing);
+                          if (kh) for (int k = 0; k < kh->nfsm; k++) { const char *fn = kh->fsm[k]->name; if (!fn || !strcmp(fsm_state_name(kh->fsm[k]), "Inactive")) continue;
+                              if ((!strcmp(fn, "Spell Control") && !P.c.spellQuake) || !strcmp(fn, "Superdash")) fsm_event(kh->fsm[k], "LEAVING SCENE"); } }
                         hero_leave_scene(gate_pos_of(e->name));
                     }
                 }
@@ -2168,6 +2191,7 @@ int game_update(float dt, u32 down, u32 held, u32 up, circlePosition cp) {
                 }
             }
         }
+        { extern void hero_hold_entry(bool); hero_hold_entry(settling); }
         player_frame(dt, down, held, up, cp);
     }
     {   // the Knight's own scripts that may switch his gravity off: all idle?

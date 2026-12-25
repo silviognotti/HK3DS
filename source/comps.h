@@ -39,7 +39,7 @@ void recoil_set_speed(UObj *o, float s);
 void recoil_set_freeze(UObj *o, bool freeze);
 int  damagehero_amount(UObj *o);
 void damagehero_set(UObj *o, int dmg);
-int uo_nail_hits(float x0, float y0, float x1, float y1, int swing, float angle, int damage);   // 1 touched enemy, 2 NonBouncer, 4 damaged
+int uo_nail_hits(float x0, float y0, float x1, float y1, int swing, float angle, int damage);   // 1 recoil, 2 NonBouncer, 4 damaged, 8 shroom, 16 pogo
 
 void fadegroup_set(UObj *o, bool up, bool fast);   // FadeGroupUp / FadeGroupDown
 

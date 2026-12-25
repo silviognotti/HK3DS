@@ -1249,6 +1249,18 @@ bool uo_load_room(const char *room) {
 /* ---------------- dynamic terrain (gates, lifts, breakable walls...: layer 8 solid colliders of live objects) ---------------- */
 #define MAX_TBOX 128
 static float tbox[MAX_TBOX][4]; static UObj *tboxOwner[MAX_TBOX]; static int ntbox;
+// a polygon that fills little of its bounds (an arch, a cage, a dome with the inside cut out) is solid only along its
+// own outline, not its whole bounding box: the Dream Nail monument's roof (RestingGrounds_04) is a big frame around the
+// Knight once the cage closes, and as one solid box it held him a few steps in, short of the plaque (issues #57, #61)
+static const UCol *tboxCol[MAX_TBOX]; static bool tboxExact[MAX_TBOX];
+static bool poly_sparse(UObj *o, const UCol *c) {     // (steep slopes keep their own handling)
+    if (c->t != COL_POLY || c->sprBox || c->npts < 5 || !c->pts || uo_comp(o, C_STEEPSLOPE)) return false;
+    float a = 0, x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+    for (int i = 0; i < c->npts; i++) { int j = (i + 1) % c->npts; float px = c->pts[i * 2], py = c->pts[i * 2 + 1];
+        a += px * c->pts[j * 2 + 1] - c->pts[j * 2] * py;
+        x0 = fminf(x0, px); x1 = fmaxf(x1, px); y0 = fminf(y0, py); y1 = fmaxf(y1, py); }
+    return (x1 - x0) * (y1 - y0) > 0 && fabsf(a) / 2 < 0.8f * (x1 - x0) * (y1 - y0);
+}
 static bool tboxSoft[MAX_TBOX];        // Soft Terrain (layer 25): blocks the Knight only (bone and Deepnest battle gates,
                                        // the Ancestral Mound's Bone Gate, the Failed Champion's terrain block); so do
                                        // solid colliders on Hero Detector (13): the shade gates' "solid", the Husk Guards'
@@ -1269,12 +1281,13 @@ static void refresh_terrain(void) {
             if (!c->en || c->trig) continue;
             if (uo_col_aabb(o, c, &tbox[ntbox][0], &tbox[ntbox][1], &tbox[ntbox][2], &tbox[ntbox][3])) {
                 if (!o->ignHero) o->ignHero = uo_comp_by_cls(o, "IgnoreHeroCollision") ? 2 : 1;
-                tboxSoft[ntbox] = o->layer != 8; tboxHero[ntbox] = o->layer == 13; tboxNoHero[ntbox] = o->ignHero == 2; tboxOwner[ntbox++] = o;
+                tboxSoft[ntbox] = o->layer != 8; tboxHero[ntbox] = o->layer == 13; tboxNoHero[ntbox] = o->ignHero == 2;
+                tboxCol[ntbox] = c; tboxExact[ntbox] = poly_sparse(o, c); tboxOwner[ntbox++] = o;
             }
         }
     }
 #ifdef __HOST__
-    { static int n = 0; if (getenv("HK_TBOXDUMP") && uo_frame == atoi(getenv("HK_TBOXDUMP")) && n++ < 1) for (int i = 0; i < ntbox; i++) fprintf(stderr, "[tbox] %s (%.2f,%.2f..%.2f,%.2f)\n", tboxOwner[i]->name, tbox[i][0], tbox[i][1], tbox[i][2], tbox[i][3]); }
+    { static int n = 0; if (getenv("HK_TBOXDUMP") && uo_frame == atoi(getenv("HK_TBOXDUMP")) && n++ < 1) for (int i = 0; i < ntbox; i++) fprintf(stderr, "[tbox] %s (%.2f,%.2f..%.2f,%.2f) exact=%d\n", tboxOwner[i]->name, tbox[i][0], tbox[i][1], tbox[i][2], tbox[i][3], tboxExact[i]); }
 #endif
 }
 // moving platforms: how far the terrain object under the Knight's feet moved during the last physics step
@@ -1297,6 +1310,10 @@ static void track_movers(void) {      // each terrain owner's motion since last 
     for (int k = 0; k < ns; k++) { mvOwner[k] = seen[k]; mvX[k] = sx[k]; mvY[k] = sy[k]; mvDX[k] = dx[k]; mvDY[k] = dy[k]; }
 }
 static void terrain_reset(void) { ntbox = 0; nmv = 0; nhc = 0; }
+// the new room's object colliders as terrain before the Knight is placed: HeroController.EnterScene finds the ground
+// under a doorway, and that can be an object's (the City lift's floor, waiting at the top for him). Found before the
+// objects' boxes were listed, he was put under the lift and fell down its shaft (issue #48)
+void uo_refresh_terrain(void) { if (loaded) { refresh_terrain(); track_movers(); } }
 bool uo_platform_delta(float x0, float x1, float feetY, float *dx, float *dy) {
     for (int i = 0; i < ntbox; i++) {
         if (x1 <= tbox[i][0] || x0 >= tbox[i][2] || fabsf(feetY - tbox[i][3]) > 0.15f) continue;
@@ -1340,14 +1357,15 @@ void uo_terrain_narrow(bool on, float x0, float y0, float x1, float y1) {
     for (int i = 0; i < ntbox; i++)
         if (!TBOX_SKIP(i) && x0 < tbox[i][2] && x1 > tbox[i][0] && y0 < tbox[i][3] && y1 > tbox[i][1]) tcand[ntcand++] = (short)i;
 }
+#define TBOX_EXACT_MISS(i) (tboxExact[i] && !uo_col_overlap_box(tboxOwner[i], tboxCol[i], x0, y0, x1, y1))
 bool uo_terrain_hit(float x0, float y0, float x1, float y1) {
     if (ntcand >= 0) {
         for (int k = 0; k < ntcand; k++) { int i = tcand[k];
-            if (x0 < tbox[i][2] && x1 > tbox[i][0] && y0 < tbox[i][3] && y1 > tbox[i][1]) return true; }
+            if (x0 < tbox[i][2] && x1 > tbox[i][0] && y0 < tbox[i][3] && y1 > tbox[i][1] && !TBOX_EXACT_MISS(i)) return true; }
         return false;
     }
     for (int i = 0; i < ntbox; i++)
-        if (!TBOX_SKIP(i) && x0 < tbox[i][2] && x1 > tbox[i][0] && y0 < tbox[i][3] && y1 > tbox[i][1]) return true;
+        if (!TBOX_SKIP(i) && x0 < tbox[i][2] && x1 > tbox[i][0] && y0 < tbox[i][3] && y1 > tbox[i][1] && !TBOX_EXACT_MISS(i)) return true;
     return false;
 }
 
@@ -1617,9 +1635,13 @@ static void triggers_step(void) {
 }
 // FSMs move / turn / push the Knight through its stand-in object (SetPosition, SetScale, SetVelocity2d on "Hero"):
 // changes made since the last sync are written back to the HeroController before re-syncing
+// Compared in world space: a script can parent the Knight to something that moves (the City lift arriving: Parent
+// Hero, then the lift rises with him). Its moves carry him; compared as local values, the parenting itself could read
+// as a jump to the lift's local coordinates, and the lift go up without him (#48: he fell down its shaft)
 static void hero_writeback(void) {
     if (!heroObj || !heroSynced) return;
-    if (heroObj->lx != hsx || heroObj->ly != hsy) hero_set_position(P.x + heroObj->lx - hsx, P.y + heroObj->ly - hsy);
+    float wx = uo_wx(heroObj), wy = uo_wy(heroObj);
+    if (wx != hsx || wy != hsy) hero_set_position(P.x + wx - hsx, P.y + wy - hsy);
     if (heroObj->rb.vx != hvx || heroObj->rb.vy != hvy) { P.vx = heroObj->rb.vx; P.vy = heroObj->rb.vy; }
     if (heroObj->sx != hscale && heroObj->sx != 0) hero_face(heroObj->sx < 0);   // HK: scale.x -1 = facing right
 }
@@ -1630,13 +1652,13 @@ static void hero_sync(void) {
     uo_hero_box(&x0, &y0, &x1, &y1);
     // the Knight's transform sits above its box centre like in the game (HeroController collider offset), so scripts that
     // read or follow the hero's position (range detectors that follow the hero, aiming, spawns) see the game's numbers
-    heroObj->lx = (x0 + x1) / 2; heroObj->ly = (y0 + y1) / 2 - COL_OFF_Y; heroObj->col[0].oy = COL_OFF_Y;
+    uo_set_world_pos(heroObj, (x0 + x1) / 2, (y0 + y1) / 2 - COL_OFF_Y); heroObj->col[0].oy = COL_OFF_Y;
     // + Box2D's shape skin (polygon radius 0.01 on each shape): triggers touching the Knight's box edge count, like the
     // Crystal Peak item stand whose inspect region starts 0.02 above his head when he stands on the floor
     heroObj->col[0].w = x1 - x0 + 0.04f; heroObj->col[0].h = y1 - y0 + 0.04f;
     heroObj->rb.vx = P.vx; heroObj->rb.vy = P.vy;
     heroObj->sx = P.facing > 0 ? -1 : 1;
-    hsx = heroObj->lx; hsy = heroObj->ly; hvx = heroObj->rb.vx; hvy = heroObj->rb.vy; hscale = heroObj->sx; heroSynced = true;
+    hsx = uo_wx(heroObj); hsy = uo_wy(heroObj); hvx = heroObj->rb.vx; hvy = heroObj->rb.vy; hscale = heroObj->sx; heroSynced = true;
     uo_hero_hurtbox(&x0, &y0, &x1, &y1);
     heroBoxObj->lx = (x0 + x1) / 2; heroBoxObj->ly = (y0 + y1) / 2; heroBoxObj->col[0].w = x1 - x0; heroBoxObj->col[0].h = y1 - y0;
     bool act = uo_hero_slash_box(&x0, &y0, &x1, &y1);
@@ -1830,6 +1852,15 @@ static void light_corners(const SpriteSet *ss, int fr, float x, float y, float s
     float px[4] = { x + L, x + L + W, x + L, x + L + W }, py[4] = { y + T, y + T, y + T + H, y + T + H };
     float u = PPU * (k > 0 ? k : 1);
     for (int i = 0; i < 4; i++) a4[i] = game_herolight_at(o->wx + (px[i] - x) / u, o->wy - (py[i] - y) / u);
+    // the console draws the quad as two triangles, each blending its own three corners: a light that peaks inside a big
+    // sprite (the Knight in front of it, his light growing as he focuses or gains soul) left its middle dark, and corners
+    // that don't lie on one slope showed the triangles' seam across it (reported as jagged, oddly lit scenery). A peak
+    // inside lights the sprite by its middle, as before v1.2.6; otherwise the corners are put on one plane (no seam)
+    float mx = fmaxf(fmaxf(a4[0], a4[1]), fmaxf(a4[2], a4[3]));
+    float ac = game_herolight_at(o->wx + ((px[0] + px[3]) / 2 - x) / u, o->wy - ((py[0] + py[3]) / 2 - y) / u);
+    if (ac > mx + 0.02f) { for (int i = 0; i < 4; i++) a4[i] = ac; }
+    else { float t = (a4[0] + a4[3] - a4[1] - a4[2]) / 4; a4[0] -= t; a4[3] -= t; a4[1] += t; a4[2] += t;
+           for (int i = 0; i < 4; i++) if (a4[i] < 0) a4[i] = 0; }
 #ifdef __HOST__
     if (getenv("HK_LIGHTLOG")) fprintf(stderr, "[light4 f%d] %s corners %.2f %.2f %.2f %.2f (centre %.2f) w=(%.1f,%.1f) tl=(%.1f,%.1f) br=(%.1f,%.1f)\n", uo_frame, o->name, a4[0], a4[1], a4[2], a4[3], drawLight, o->wx, o->wy,
                                        o->wx + (px[0] - x) / u, o->wy - (py[0] - y) / u, o->wx + (px[3] - x) / u, o->wy - (py[3] - y) / u);

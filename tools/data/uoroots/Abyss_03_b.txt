@@ -3,6 +3,7 @@ Enviro Region
 Tram Main
 Direction Pole Spa
 door_tram_arrive
+_Scenery/Tram Door Collider
 Darkness Region
 left1
 _SceneManager

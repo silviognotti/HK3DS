@@ -6,6 +6,7 @@ deep_egg_set_10
 Tram Main
 door_tram_arrive
 deep_egg_set_09
+_Scenery/Tram Door Collider
 bot2
 deep_egg_set_10 (2)
 _SceneManager

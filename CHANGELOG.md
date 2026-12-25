@@ -35,6 +35,39 @@ Everything in those rooms runs the game's own scripts (PlayMaker state machines 
 - **Music**: each room's music and ambience follow the game's music cues and music regions.
 - Glow and light sprites are drawn with additive blending, like in the game.
 
+## v1.2.7: Crystal Heart through exits, the Great Slash, pogo on crystals, the Dream Nail plaque, tram floors, lifts
+- **Crystal Heart carries on into the next room** (issue #59). A superdash through an exit now goes on in the next room,
+  as in the game (it used to stop at every exit, dropping the Knight into the spikes on the way to Isma's Grove).
+- **The Great Slash and the other nail arts charge again** (issue #60). Letting go of the button cleared the charge
+  before the Nail Arts script checked it, so only a plain slash came out. The charge glow, its sounds and the flash
+  when it's ready are back too.
+- **Down-slashes bounce off Crystal Peak's crystals** (issue #63: the Pale Ore that needs a pogo). Crystal hazards
+  count for the pogo bounce, like spikes.
+- **Slashing a barrel or a pot no longer pushes the Knight back** (issue #53). Props only give the down-slash bounce,
+  as in the game.
+- **Vessel Fragments taken before v1.2.6 give their spare vessels** (issue #58). When an older save loads, the
+  fragments it has picked up are counted and the missing spare vessels are added.
+- **The Dream Nail monument: the Knight reaches the plaque** (issues #57, #61, RestingGrounds_04). The cage's roof
+  was solid across its whole frame, so it held the Knight a few steps in. Shapes like that are now solid only along
+  their outline. Inspect the plaque with Up and the Dreamers' scene plays.
+- **The tram stations have their floor** (issue #62, Abyss_03_b and the other tram rooms). The floor by the tram door
+  was left out of the converted data. Updating exports the seven tram rooms again.
+- **The City lift brings the Knight up and he stays on it** (issue #48). The lift's floor is found before the Knight
+  is placed at its door, he waits there until he has entered (instead of being pushed out of the cabin first), and
+  when a script parents him to the lift he moves with it.
+- **No walking in the dark when a room loads** (issue #55). The Knight waits at the door until the room has finished
+  loading and the screen starts to fade in.
+- **Old saves with a dead Soul Twister** (City of Tears). If a save recorded him dead but his arena never heard it,
+  the gate closed with no one to fight. The arena is now told, and it opens.
+- **The Desolate Dive pickup**: the soul orbs burst out and fly back in, as in the game, instead of leaving a white
+  ball behind. The scene no longer waits forever if an animation it waits for can't play (a likely cause of the
+  freeze after the pickup on some consoles).
+- **The Knight's light on big scenery** (focus, soul totems). Big sprites lit by his light showed a diagonal seam
+  and a dark middle. A light that peaks inside the sprite now lights it by its middle, and the corners are kept on
+  one slope.
+- Regression suite: Crystal Heart through an exit, the Great Slash, crystal and barrel pogo, barrel recoil, old saves
+  (Soul Twister, vessel fragments) and the City lift.
+
 ## v1.2.6: spare soul vessels, the Crystal Guardian's bench, the Dream Nail monument, the Knight's light on statues
 - **Spare Soul Vessels work** (issue #47). Three Vessel Fragments now add a spare vessel (the HUD's message calls
   AddToMaxMPReserve, which the port didn't have: the fragments went back to 0 and nothing else happened). Soul the

@@ -449,6 +449,8 @@ GAMEPLAY_CLASSES = {'Breakable', 'BreakableInfectedVine', 'BreakablePoleSimple',
     'CollisionEnterEvent', 'SendEnemyMessageTrigger', 'EnemyWakeRegion', 'FakeBat', 'HiveKnightStinger', 'BossSceneController',
     'SteepSlope', 'VinePlatformCut', 'SoulOrb', 'EventRegister', 'EnemyKillEventListener', 'GrubBGControl', 'BasicSpriteAnimator'}
 
+STATIC_LIVE_NAMES = ('Tram Door Collider',)
+
 def interactive_roots(doc, skip=()):
     """Every object whose PlayMaker FSMs do more than animate, grouped with the parents that belong to it (a parent with
     components of its own; scene folders and empty grouping nodes stop the climb)."""
@@ -457,7 +459,10 @@ def interactive_roots(doc, skip=()):
         if gid not in doc.go2tr: continue
         fsms = [v for fid, t, v in cl if t == 'MonoBehaviour' and is_pm(v)]
         classes = {classify_mb(v) for fid, t, v in cl if t == 'MonoBehaviour' and not is_pm(v)}
-        live = bool(classes & GAMEPLAY_CLASSES)
+        # the tram stations' walls and floor have no script, but their name puts them on build_room's list of scripted
+        # blockers ("Tram Door"), kept out of the collision grid: run here, or the station had no floor by the tram door
+        # (Abyss_03_b in Deepnest, issue #62)
+        live = bool(classes & GAMEPLAY_CLASSES) or str(doc.go[gid]['m_Name']).startswith(STATIC_LIVE_NAMES)
         if not fsms and not live: continue
         for v in ([] if live else fsms):
             nm = v['fsm'].get('name')

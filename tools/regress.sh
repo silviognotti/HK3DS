@@ -600,5 +600,34 @@ check "the Crystal Guardian's bench can't be used while he's there, and can afte
 run vessel "Crossroads_01 10 10" "150:" HK_GOD=1 HK_SOUL=40 HK_PD="MPReserveMax=66,MPReserve=50" HK_SOULTRACE=1
 check "spare soul pours back into the vessel" 'grep -q "\[soul\] reserve 0, soul 90" $W/vessel/log'
 
+
+# props on the Interactive Object layer (barrels, poles, lamps) don't push the Knight back when slashed (#53): NailSlash
+# only recoils off enemies; a down-slash still bounces off the props (the pogo)
+run propslash "Crossroads_01 19.6 10.5" "60:;2:RIGHT;20:;1:Y;40:;1:Y;40:" HK_HEROTRACE=1 HK_SLASHTRACE="brk_barrel"
+check "slashing a barrel doesn't push the Knight back" 'grep -q "brk_barrel.*touch 1" $W/propslash/log && ! grep -q "rc=\(10\|01\)" $W/propslash/log'
+run proppogo "Crossroads_01 21.65 13" "20:;2:DOWN;3:DOWN+Y;40:DOWN;20:" HK_HEROTRACE=1
+check "a down-slash still bounces off a barrel" 'grep "^\[hero" $W/proppogo/log | grep -q "vy=11\."'
+# a down-slash bounces off the hero-attack layer too: Crystal Peak's crystals, below the Pale Ore (#63)
+run crystalpogo "Mines_34 141.5 22" "20:;2:DOWN;3:DOWN+Y;40:DOWN;20:" HK_HEROTRACE=1 HK_GOD=1
+check "pogo off Crystal Peak's crystals" 'grep "^\[hero" $W/crystalpogo/log | grep -q "vy=11\."'
+# Crystal Heart through a side exit: noted as the Knight leaves, started again as he enters the next room (#59)
+run sdexit "Crossroads_01 94.5 14" "80:;5:RIGHT;70:ZL;400:" HK_PD="hasSuperDash=1" HK_KILLALL=1
+check "Crystal Heart carries on into the next room" 'grep -q "Knight/Superdash: Inactive -> Enter Super Dash" $W/sdexit/log && grep -q "Knight/Superdash: Enter Velocity -> Dashing" $W/sdexit/log'
+# a save from before v1.2.5 with the Soul Twister dead but his arena not done: the arena hears KILLED, its gate opens
+run r109dead "Ruins1_09 31.3 26" "600:" HK_GOD=1 HK_PD="pbs:Ruins1_09:Mage=1"
+check "an old save's dead Soul Twister lets his arena open" 'grep -q "Battle Scene/Battle Control: Enemy Killed -> Open" $W/r109dead/log'
+# Great Slash: the charge is still there when the Nail Arts script checks it on letting go (#60)
+run gslash "Crossroads_01 96 14" "80:;120:Y;100:" HK_PD="hasNailArt=1,hasDashSlash=1" HK_KILLALL=1
+check "a charged nail gives the Great Slash" 'grep -q "Knight/Nail Arts: Right -> G Slash" $W/gslash/log'
+# vessel fragments taken before v1.2.6 give their spare vessels when the save loads (#58)
+mkdir -p "$W/vfrag/sdmc/3ds/hk3ds"; ln -s "${HK_ROMFS:-$H/romfs}" "$W/vfrag/romfs"
+printf 'HK3DS2\nCrossroads_01\nleft1\n5 0 0\n- 0.00 0.00 0\nF 0\nPT 0\nB pbi:Fungus1_13:Vessel|Fragment 1\nB pbi:Crossroads_37:Vessel|Fragment 1\nB vesselFragStagNest 1\nB slyVesselFrag1 1\nI vesselFragments 1\nCrossroads_01\n' > "$W/vfrag/sdmc/3ds/hk3ds/save1.dat"
+(cd "$W/vfrag" && env HK_FAST=1 HK_SCRIPT="150:;1:A;40:;1:A;30:;100:" HK_OUT=shots timeout 600 "${HK_HOST:-$H/host/hk3ds_host}" > log 2>&1)
+check "vessel fragments from an old save give their spare vessel" 'grep -q "save: 4 vessel fragments taken, spare soul 0 -> 33" $W/vfrag/sdmc/3ds/hk3ds/log.txt'
+
+# the City lift brings the Knight up into Crossroads_49 and he stays on it, also at 30 fps (#48)
+run liftarrive "Crossroads_47 10 10" "1200:" HK_GOTO="100:Crossroads_49:elev_entrance" HK_PD="cityLift1=1,liftArrival=1" HK_HEROTRACE=1 HK_GOD=1 HK_FPS=30
+check "the City lift brings the Knight up and he stays on it" 'grep "^\[hero\]" $W/liftarrive/log | tail -1 | grep -qE " y=15[89]\."'
+
 echo "$fails failed"; rm -rf "$W"
 exit $fails
