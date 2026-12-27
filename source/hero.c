@@ -6,6 +6,7 @@
 bool g_testGod;     // room-cycle test runs (game.c)
 #include "charms.h"
 #include "uo.h"
+#include "fsm.h"
 #include "world.h"
 #include "audio.h"
 #include "game.h"
@@ -489,6 +490,7 @@ static void StartRecoil(int side) {   // side: CS_LEFT = hit from the left
     P.freezeT = DAMAGE_FREEZE_DOWN + DAMAGE_FREEZE_WAIT + DAMAGE_FREEZE_UP;   // GameManager.FreezeMoment
     game_freeze(P.freezeT);
 }
+static bool takingHit;      // inside the "HERO DAMAGED" broadcast
 void hero_take_damage(float fromX, int amount, int hazardType) {
 #ifdef __HOST__
     if (getenv("HK_GOD") || g_testGod) amount = 0;      /* test: the Knight takes no damage at all */
@@ -510,7 +512,9 @@ void hero_take_damage(float fromX, int amount, int hazardType) {
 #endif
         P.focusing = false;
         if (charm_damage_soul()) { extern void game_add_soul(int); game_add_soul(charm_damage_soul()); }
-        uo_broadcast("HERO DAMAGED");
+        // the scripts answer this at once, before StartRecoil below takes the input away: with the button still held a focus
+        // started inside the hit, and ran on through the recoil (and through Thorns of Agony, which gives control back)
+        takingHit = true; uo_broadcast("HERO DAMAGED"); takingHit = false;
         if (P.health == 0) { C->dead = true; SetState(AS_NO_INPUT); ResetMotion(); game_hero_dead(); return; }
         if (hazardType == 2 || hazardType == 3 || hazardType == 5) DieFromHazard();
         else StartRecoil(side);
@@ -843,7 +847,8 @@ static void hero_update_(float dt, const HeroInput *in) {
     P.timeSinceLevelLoad += dt;
     if (P.drainMP) {                    // HeroController.Update: focus soul drain (StartMPDrain / StopMPDrain)
         P.drainMPTimer += dt;
-        while (P.drainMPTime > 0 && P.drainMPTimer >= P.drainMPTime) {
+        // (a long frame drains several at once: stop as the heal completes, or it ate soul belonging to the next one)
+        while (P.drainMP && P.drainMPTime > 0 && P.drainMPTimer >= P.drainMPTime) {
             P.mpDrained++; P.drainMPTimer -= P.drainMPTime;
             hero_take_mp(1);
             if (P.mpDrained == P.focusMPAmount) { P.mpDrained -= (int)P.drainMPTime; hero_proxy_event("HeroCtrl-FocusCompleted"); }
@@ -915,6 +920,11 @@ static void hero_update_(float dt, const HeroInput *in) {
                 CancelDamageRecoil();
                 if ((P.prevState == AS_IDLE || P.prevState == AS_RUNNING) && !CheckTouchingGround()) { C->onGround = false; SetState(AS_AIRBORNE); }
                 else SetState(AS_PREVIOUS);
+                // HeroController: once the recoil is over the game tells Thorns of Agony's script ("Thorn Counter" on Charm
+                // Effects), which checks the charm itself. The port never did, so the charm had no effect at all (#64)
+                { UObj *kh = uo_hero(), *ce = kh ? uo_find_child(kh, "Charm Effects") : NULL;
+                  if (ce) for (int k = 0; k < ce->nfsm; k++)
+                      if (ce->fsm[k]->name && !strcmp(ce->fsm[k]->name, "Thorn Counter")) fsm_event(ce->fsm[k], "THORN COUNTER"); }
             }
         }
     } else {
@@ -1290,7 +1300,7 @@ bool hero_can_cast(void) {
            !C->recoilFrozen && !C->transitioning && !C->hazardDeath && !C->hazardRespawning && CanInput();
 }
 bool hero_can_focus(void) {
-    return !game_is_paused() && P.state != AS_NO_INPUT && !C->dashing && !C->backDashing && not_recovering() && !C->recoiling &&
+    return !takingHit && !game_is_paused() && P.state != AS_NO_INPUT && !C->dashing && !C->backDashing && not_recovering() && !C->recoiling &&
            C->onGround && !C->transitioning && !C->recoilFrozen && !C->hazardDeath && !C->hazardRespawning && CanInput();
 }
 bool hero_can_nail_art(void) {

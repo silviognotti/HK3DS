@@ -66,6 +66,23 @@ def pin_line(room, go, cs, tr, rx, ry, rsx, rsy, ss, P):
     x = rx + fl(lp['x']) * rsx + cxo * psx; y = ry + fl(lp['y']) * rsy + cyo * psy
     return f'P {room} {x:.3f} {y:.3f} {w * abs(psx):.3f} {h * abs(psy):.3f} {nm} {kind} {a} {b} {c} {alt}'
 
+def build_markers(gm, objs, romfs):
+    """Iselda's map markers and the shade's pin -> gfx/markers.spr (MK:b scarab, MK:r pill, MK:y chit, MK:w shell, MK:shade)"""
+    from PIL import Image
+    ss = SpriteSet(1.0)
+    for c, field in (('b', 'mapMarkersBlue'), ('r', 'mapMarkersRed'), ('y', 'mapMarkersYellow'), ('w', 'mapMarkersWhite'), ('shade', 'shadeMarker')):
+        gid = int((gm[field][0] if field != 'shadeMarker' else gm[field])['fileID'])
+        if field == 'shadeMarker':          # its picture is on a child, "Map_shade_head"
+            gid = next(k for k, (t, v) in objs.items() if t == 'GameObject' and v.get('m_Name') == 'Map_shade_head')
+        go = objs[gid][1]
+        sr = next(v for t, v in (objs[int(k['component']['fileID'])] for k in go['m_Component']) if t == 'SpriteRenderer')
+        im, ox, oy, RW, RH, px, py, ppu = B.sprite_image(B.sprite_asset(sr['m_Sprite']['guid']))
+        full = Image.new('RGBA', (round(RW), round(RH)), (0, 0, 0, 0))
+        full.paste(im, (round(ox), round(RH - oy - im.height)))
+        ss.add_named(f'MK:{c}', premul_resize(full, 28, 28), -14, -14)
+    os.makedirs(f'{romfs}/gfx', exist_ok=True)
+    ss.write(f'{romfs}/gfx/markers.spr', FMT_RGBA4, 1024)
+
 def main(romfs):
     objs = F.load_objs(f'{B.EX}/GameObject/Game_Map.prefab'); P = F.Paths(objs)
     gm = next(v for k, (t, v) in objs.items() if t == 'MonoBehaviour' and 'areaCrossroads' in v)
@@ -77,6 +94,7 @@ def main(romfs):
         for c in objs[gid][1]['m_Component']:
             out.append(objs[int(c['component']['fileID'])])
         return out
+    build_markers(gm, objs, romfs)
     ss = SpriteSet(1.0)
     lines = []
     areas = []

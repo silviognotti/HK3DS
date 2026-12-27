@@ -9,6 +9,7 @@ struct UObj;
 void particles_init(void);                    // once: the area particle sets (romfs/rooms/_zones.ptc)
 void particles_load(const char *room, const char *zoneName);   // room scenery emitters + the zone's area set
 void particles_unload(void);
+void particles_load_scene(const char *scene);   // the emitters' sheet of the scene loaded with the room (object bank 2)
 void particles_update(float dt, float camx, float camy);
 void particles_draw_range(float camx, float camy, float flo, float fhi);   // emitters whose parallax F is in [flo, fhi)
 void particles_draw_over(float camx, float camy, int slo, int shi);       // emitters in sorting layers [slo, shi), any depth

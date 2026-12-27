@@ -80,10 +80,11 @@ int menu_update(float dt, u32 down) {
             if ((down & KEY_A) || (down & KEY_B)) { page = M_SLOTS; sel = clearSlot; if (!(down & KEY_A)) sfx_play("button", 0.5f); }
             break;
         case M_OPTIONS:
-            if (down & (KEY_DUP | KEY_DDOWN)) move_sel(down & KEY_DUP ? -1 : 1, 4);
+            if (down & (KEY_DUP | KEY_DDOWN)) move_sel(down & KEY_DUP ? -1 : 1, 5);
             if (down & (KEY_DLEFT | KEY_DRIGHT | ((sel >= 2) ? KEY_A : 0))) {
                 if (sel == 2) { lang_set((g_lang + ((down & KEY_DLEFT) ? LANG_COUNT - 1 : 1)) % LANG_COUNT); ach_reload(); }     // Language (Left: back)
                 else if (sel == 3) g_hints = !g_hints;                                    // Button Hints
+                else if (sel == 4) g_lowFx = !g_lowFx;                                    // Fewer Effects
                 else {
                     float d = (down & KEY_DLEFT) ? -0.1f : 0.1f;
                     float *v = sel == 0 ? &g_musicVolume : &g_sfxVolume;
@@ -200,8 +201,9 @@ void menu_draw_top(void) {
             snprintf(b, sizeof b, "%s  %d", lang_get_or_key("AUDIO_SOUND_VOL", "MainMenu"), (int)roundf(g_sfxVolume * 10));
             snprintf(c, sizeof c, "%s  %s", lang_get_or_key("GAME_LANGUAGE", "MainMenu"), lang_name(g_lang));
             snprintf(d, sizeof d, "%s  %s", TR("Button Hints"), lang_get_or_key(g_hints ? "MOH_ON" : "MOH_OFF", "MainMenu"));
-            const char *items[4] = { a, b, c, d };
-            draw_items(items, 4, 116, 26);
+            char e[64]; snprintf(e, sizeof e, "%s  %s", TR("Fewer Effects"), lang_get_or_key(g_lowFx ? "MOH_ON" : "MOH_OFF", "MainMenu"));
+            const char *items[5] = { a, b, c, d, e };
+            draw_items(items, 5, 106, 24);
             break;
         }
         case M_ACH: {      // the game's achievements page: unlocked ones bright, the rest dimmed

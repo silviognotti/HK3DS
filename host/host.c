@@ -52,14 +52,15 @@ int host_mkdir(const char *p, int mode) {
 static u32 parse_keys(const char *s) {
     u32 k = 0;
     if (strstr(s, "A")) { if (strstr(s, "A")) k |= KEY_A; }
-    const char *names[] = { "B", "Y", "X", "R", "L", "START", "UP", "DOWN", "LEFT", "RIGHT", "SELECT", "ZL", "ZR", "CUP", "CDOWN" };
-    u32 vals[] = { KEY_B, KEY_Y, KEY_X, KEY_R, KEY_L, KEY_START, KEY_DUP, KEY_DDOWN, KEY_DLEFT, KEY_DRIGHT, KEY_SELECT, KEY_ZL, KEY_ZR, KEY_CSTICK_UP, KEY_CSTICK_DOWN };
+    // PUP / PDOWN / PLEFT / PRIGHT: the Circle Pad pushed all the way (hidCircleRead), as the console also reports it in the keys
+    const char *names[] = { "B", "Y", "X", "R", "L", "START", "UP", "DOWN", "LEFT", "RIGHT", "SELECT", "ZL", "ZR", "CUP", "CDOWN", "PUP", "PDOWN", "PLEFT", "PRIGHT" };
+    u32 vals[] = { KEY_B, KEY_Y, KEY_X, KEY_R, KEY_L, KEY_START, KEY_DUP, KEY_DDOWN, KEY_DLEFT, KEY_DRIGHT, KEY_SELECT, KEY_ZL, KEY_ZR, KEY_CSTICK_UP, KEY_CSTICK_DOWN, KEY_CPAD_UP, KEY_CPAD_DOWN, KEY_CPAD_LEFT, KEY_CPAD_RIGHT };
     k = 0;
     char tmp[128]; strncpy(tmp, s, 127); tmp[127] = 0;
     char *sv2; for (char *t = strtok_r(tmp, "+", &sv2); t; t = strtok_r(NULL, "+", &sv2)) {
         if (!strcmp(t, "A")) k |= KEY_A;
         if (!strcmp(t, "TOUCH")) k |= KEY_TOUCH;          // (where: HK_TOUCH="x,y")
-        for (int i = 0; i < 15; i++) if (!strcmp(t, names[i])) k |= vals[i];
+        for (int i = 0; i < 19; i++) if (!strcmp(t, names[i])) k |= vals[i];
     }
     return k;
 }
@@ -92,8 +93,19 @@ void hidScanInput(void) {
 u32 hidKeysDown(void) { return keysNow & ~keysPrev; }
 u32 hidKeysHeld(void) { return keysNow; }
 u32 hidKeysUp(void) { return keysPrev & ~keysNow; }
-void hidCircleRead(circlePosition *c) { c->dx = c->dy = 0; }
-void hidTouchRead(touchPosition *t) { int x = 0, y = 0; const char *e = getenv("HK_TOUCH"); if (e) sscanf(e, "%d,%d", &x, &y); t->px = x; t->py = y; }
+void hidCircleRead(circlePosition *c) {
+    c->dx = (keysNow & KEY_CPAD_RIGHT) ? 156 : (keysNow & KEY_CPAD_LEFT) ? -156 : 0;
+    c->dy = (keysNow & KEY_CPAD_UP) ? 156 : (keysNow & KEY_CPAD_DOWN) ? -156 : 0;
+}
+// HK_TOUCH="x,y" (several: "x,y;x,y", the next one at each new touch)
+void hidTouchRead(touchPosition *t) {
+    static int idx = -1; static long lastF = -1;
+    if (lastF != frameNo && (keysNow & KEY_TOUCH) && !(keysPrev & KEY_TOUCH)) idx++;
+    lastF = frameNo;
+    int x = 0, y = 0; const char *e = getenv("HK_TOUCH");
+    if (e) { for (int k = 0; k < idx && strchr(e, ';'); k++) e = strchr(e, ';') + 1; sscanf(e, "%d,%d", &x, &y); }
+    t->px = x; t->py = y;
+}
 bool aptMainLoop(void) { if (!script) init_script(); return frameNo < totalFrames; }
 void gfxInitDefault(void) {} void gfxExit(void) {} void gfxSetWide(bool w) { (void)w; } void gspWaitForVBlank(void) { frameNo++; }
 void *consoleInit(gfxScreen_t s, void *c) { (void)s; (void)c; return NULL; }

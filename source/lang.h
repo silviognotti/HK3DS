@@ -13,5 +13,6 @@ void lang_gc(void);                        // free the switched-away language (c
 const char *lang_name(int lang);           // "English", "Español"... (in the language's own encoding)
 bool lang_cyrillic(int lang);              // Russian: Windows-1251 text and the Cyrillic fonts
 extern bool g_hints;                       // the button hints at the bottom of the screens (Options: Button Hints)
+extern bool g_lowFx;                       // Options: Fewer Effects (fewer particles, no far background objects)
 void settings_load(void);                  // sdmc:/3ds/hk3ds/settings.txt: language, volumes, button hints
 void settings_save(void);

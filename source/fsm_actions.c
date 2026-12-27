@@ -903,6 +903,9 @@ static void call_method(Fsm *f, UObj *target, const char *b, const char *m, MArg
         else if (!strcmp(m, "SaveGame")) game_save_now();
         else if (!strcmp(m, "UnequipCharm")) { char k[40]; snprintf(k, sizeof k, "equippedCharm_%d", a0.i); pd_set_bool(k, false); game_charm_update(); }
         else if (!strcmp(m, "UpdateGameMap")) setb(res, map_update());
+        // "Map Scene Region" triggers: a big scene is several drawings on the map (Crossroads_18 and Crossroads_18_b), and
+        // walking into a part's region adds that part. Ignored, those parts of the map never got drawn at the bench
+        else if (!strcmp(m, "AddToScenesVisited")) { if (a0.s && a0.s[0]) map_add_visited(a0.s); }
         // the Hunter reads these to tell whether the Journal is complete; unset, 0 >= 0 read as "complete" and he
         // handed over the Hunter's Mark on the second visit (journal_count.c, tools/gen_journal_count.py)
         else if (!strcmp(m, "CountJournalEntries")) { extern void journal_count_entries(void); journal_count_entries(); }

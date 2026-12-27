@@ -55,7 +55,7 @@ typedef struct {
 } URb;
 
 // SpriteRenderer, or a tk2dSprite with no animator (one fixed frame)
-typedef struct { bool has, en; int frame, set; float r, g, b, a; bool fx, fy; int order; bool tk; char coll[9]; bool lit, cutout; } USr;   // set: 0 room sprites, 1 icons; lit: on the game's lit sprite material (tinted by the scene's ambient light); cutout: on Sprites-Darkness-Cutout, never drawn (it only cuts the darkness vignette open at exits)
+typedef struct { bool has, en; int frame, set; float r, g, b, a; bool fx, fy; int order; bool tk; char coll[9]; bool lit, cutout, bright; } USr;   // set: 0 room sprites, 1 icons; lit: on the game's lit sprite material (tinted by the scene's ambient light); cutout: on Sprites-Darkness-Cutout, never drawn (it only cuts the darkness vignette open at exits)
 // AudioSource (clip name in romfs:/sfx)
 typedef struct { bool has, en, loop, awake, on; const char *clip; float vol, pitch, min, max, sb; int h, roll, slot; } UAs;   // on/slot: a looping source playing
 // TextMeshPro
@@ -120,6 +120,7 @@ struct UObj {
     UObj **treeArr; int treeN;
     UAs as;
     bool additive;                 // glow / light sprite: drawn with additive blending
+    short brClip; bool brAdd;      // the clip last checked against tk_blend.txt (+1; 0 none yet) and whether it adds light
     bool overlay;                  // drawn with the game's Overlay blend material (laser_glow): a dimmer additive glow
     bool geoDraw;                  // a Geo coin (GeoControl): drawn from the shared Geo sheet, as the enemies' coins
     signed char shiny;             // draw_obj_: 0 not looked at yet, 1 no, 2 a Shiny pickup (or part of one): bigger on the standard build

@@ -598,7 +598,7 @@ def update_steps(old, new):
                 if os.path.isfile(rl) and st in l:
                     with open(rl, encoding='utf-8') as g:
                         UPDATE_ROOMS.setdefault(lst, set()).update(r.strip() for r in g if r.strip())
-    order = 'index lookups objects reobjects rooms install layers pack tkframes particles tables gamedata sprites videos markers journal text compile relink hd_copy hd_rooms hd_reobjects hd_layers hd_objects hd_tkframes hd_gamedata hd_sprites hd_text hd_compile'.split()
+    order = 'index lookups objects reobjects rooms install layers pack tkframes particles tables gamedata sprites videos markers journal map tkblend porttext text compile relink hd_copy hd_rooms hd_reobjects hd_layers hd_objects hd_tkframes hd_gamedata hd_sprites hd_text hd_compile'.split()
     return full, sorted(set(std), key=order.index), sorted(set(hd), key=order.index)
 UPDATE_ROOMS = {}         # per room list (relayer, tkframes): the rooms the update's room-limited steps redo
 ROOM_STEPS = {'layers': 'relayer', 'hd_layers': 'relayer', 'tkframes': 'tkframes', 'hd_tkframes': 'tkframes',

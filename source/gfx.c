@@ -449,6 +449,33 @@ void spr_draw_solid4(const SpriteSet *s, int frame, float x, float y, float sx, 
     C2D_DrawImage(f->img, &p, &tint);
 }
 
+// the same, cut into g x g pieces with an alpha at each of their (g+1) x (g+1) corners (a4: rows from the screen's top,
+// left to right): a light that rises and falls across a big sprite is drawn as it is, with no seam where the console's
+// two triangles of one quad meet (the Knight's light on scenery bigger than its glow)
+void spr_draw_solid_grid(const SpriteSet *s, int frame, float x, float y, float sx, float sy, float angleDeg, float r, float g, float b, int n, const float *a4) {
+    if (!s->loaded || frame < 0 || frame >= s->nframes || n < 1) return;
+    const Frame *f = &s->frames[frame]; if (!f->img.tex || !f->img.tex->data) return;
+    float L = sx >= 0 ? f->ox * sx : -(f->ox + f->w) * -sx;
+    float T = sy >= 0 ? f->oy * sy : -(f->oy + f->h) * -sy;
+    float W = fabsf(f->w * sx) / n, H = fabsf(f->h * sy) / n;    // a piece on screen
+    gfx_tint_mode(false);
+    r = r < 0 ? 0 : r > 1 ? 1 : r; g = g < 0 ? 0 : g > 1 ? 1 : g; b = b < 0 ? 0 : b > 1 ? 1 : b;
+    const Tex3DS_SubTexture *fs = &f->sub; float du = (fs->right - fs->left) / n, dv = (fs->bottom - fs->top) / n;
+    for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) {
+        float c4[4] = { a4[j * (n + 1) + i], a4[j * (n + 1) + i + 1], a4[(j + 1) * (n + 1) + i], a4[(j + 1) * (n + 1) + i + 1] };
+        if (c4[0] <= 0.004f && c4[1] <= 0.004f && c4[2] <= 0.004f && c4[3] <= 0.004f) continue;     // (nothing to add)
+        int ti = sx >= 0 ? i : n - 1 - i, tj = sy >= 0 ? j : n - 1 - j;     // a flipped frame: its pieces swap too
+        Tex3DS_SubTexture sub = *fs;
+        sub.left = fs->left + du * ti; sub.right = sub.left + du; sub.top = fs->top + dv * tj; sub.bottom = sub.top + dv;
+        sub.width = (u16)(f->w / n + 0.5f); sub.height = (u16)(f->h / n + 0.5f);
+        C2D_Image img = { f->img.tex, &sub };
+        C2D_DrawParams p = { { x, y, sx >= 0 ? W : -W, sy >= 0 ? H : -H }, { -L - i * W, -T - j * H }, 0.5f, -angleDeg * 3.14159265f / 180.0f };
+        C2D_ImageTint tint;
+        for (int k = 0; k < 4; k++) { float a = c4[k] < 0 ? 0 : c4[k] > 1 ? 1 : c4[k]; tint.corners[k].color = C2D_Color32f(r, g, b, a); tint.corners[k].blend = 1; }
+        C2D_DrawImage(img, &p, &tint);
+    }
+}
+
 /* ---------------- animation ---------------- */
 void anim_play_idx(AnimPlayer *a, int idx, bool restart) {
     if (idx < 0) return;

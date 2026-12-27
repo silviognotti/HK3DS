@@ -629,5 +629,19 @@ check "vessel fragments from an old save give their spare vessel" 'grep -q "save
 run liftarrive "Crossroads_47 10 10" "1200:" HK_GOTO="100:Crossroads_49:elev_entrance" HK_PD="cityLift1=1,liftArrival=1" HK_HEROTRACE=1 HK_GOD=1 HK_FPS=30
 check "the City lift brings the Knight up and he stays on it" 'grep "^\[hero\]" $W/liftarrive/log | tail -1 | grep -qE " y=15[89]\."'
 
+# a bench takes Up from the Circle Pad too (#66)
+run benchcp "Crossroads_30 35.5 5.3" "100:;14:RIGHT;40:;8:PUP;200:" HK_HEROTRACE=1
+check "sitting on a bench with the Circle Pad" 'grep "^\[hero\]" $W/benchcp/log | tail -1 | grep -q "x=37.94 .* ctl=1"'
+# Thorns of Agony: the recoil's end tells the charm's script, which hits back (#64)
+run thorns "Ruins1_01 86 18.5" "700:" HK_PD="equippedCharm_12=1,gotCharm_12=1,maxHealthBase=9,maxHealth=9,health=9" HK_FSMTRACE=1
+check "Thorns of Agony hits back" 'grep -q "Thorn Counter: Set Thorn Scale -> Counter" $W/thorns/log && grep -q "^\[hit [0-9]*\] Ruins Sentry 1 dmg=" $W/thorns/log'
+# Iselda's markers: the tray on the bottom screen's map places one, kept in the save (#64)
+run mkbench "Crossroads_30 35.5 5.3" "60:;3:TOUCH;20:;3:TOUCH;20:;14:RIGHT;40:;8:PUP;200:" HK_PD="mapCrossroads=1,hasMarker_b=1,spareMarkers_b=6" HK_TOUCH="301,14;160,140"
+check "a map marker placed and saved" 'grep -q "^I placedMarkers_b 1$" $W/mkbench/sdmc/3ds/hk3ds/save1.dat && grep -q "^I spareMarkers_b 5$" $W/mkbench/sdmc/3ds/hk3ds/save1.dat'
+# Uumuu: his multi-zap patterns are found by tag in the room (they show), and the boss scene's particles use its own sheet (#65)
+run uumuu "Fungus3_archive_02 52 104" "1500:" HK_GOD=1 HK_AUTOFIGHT=1 HK_DRAWLOG="Anim" HK_PTCDRAW="Pt Attack"
+check "Uumuu's multi-zap shows" 'grep -q "^\[draw f[0-9]*\] Anim at" $W/uumuu/log'
+check "Uumuu's lightning drawn from its own scene's tiles" 'test "$(grep "^\[ptcdraw\] Pt Attack" $W/uumuu/log | grep -o "([0-9]*x[0-9]*)" | sort -u | wc -l)" = 1'
+
 echo "$fails failed"; rm -rf "$W"
 exit $fails

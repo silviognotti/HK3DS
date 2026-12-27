@@ -10,6 +10,9 @@
 #   reobjects / hd_reobjects   export and pack again the live objects of only the rooms in tools/data/reobjects/<version>.txt
 #   markers   where the shade appears in each room (romfs/text/shade_markers.txt), new in v1.2.5
 #   journal   the Hunter's Journal's portraits and icons
+#   map   the map's drawings and pins, with the map markers' art (gfx/markers.spr), new in v1.2.8; the HD build gets it too
+#   tkblend   which tk2d sprites add light (romfs/text/tk_blend.txt), new in v1.2.8; the HD build gets it too
+#   porttext   the port's own lines in every language (romfs/text/<lang>/_port.txt); the HD build gets them too
 # The setup runs the steps of every version newer than the build's, in build order, then packs the data files again.
 # Add a line here with every release (a release with no line counts as '-').
 1.1.1   lookups install gamedata | relink hd_gamedata
@@ -28,3 +31,4 @@
 1.2.5   reobjects layers markers journal | hd_reobjects hd_layers
 1.2.6   reobjects | hd_reobjects
 1.2.7   reobjects | hd_reobjects
+1.2.8   reobjects map tkblend porttext | hd_reobjects

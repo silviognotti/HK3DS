@@ -33,7 +33,7 @@ from concurrent.futures import ThreadPoolExecutor
 STEPS = 'check index lookups objects rooms install pack particles tables gamedata text compile'.split()
 HDSTEPS = 'hd_copy hd_rooms hd_objects hd_gamedata hd_text hd_compile'.split()
 # for updates only (--only, with --rooms): a full build's rooms / hd_rooms steps already do what these do
-UPDSTEPS = 'reobjects hd_reobjects layers hd_layers tkframes hd_tkframes sprites hd_sprites videos markers journal'.split()
+UPDSTEPS = 'reobjects hd_reobjects layers hd_layers tkframes hd_tkframes sprites hd_sprites videos markers journal map tkblend porttext'.split()
 
 T = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 TOP = os.path.dirname(T)
@@ -532,7 +532,8 @@ def step_gamedata(log):
           and stage('room tables') and py(log, 'darkness.py', R, OPT['rooms']) and py(log, 'nonslider.py', R, OPT['rooms'])
           and py(log, 'shade_markers.py', R, OPT['rooms'])
           and py(log, 'pantheons.py', R) and py(log, 'gg_doors.py', R)
-          and py(log, 'additive.py', f'{X}/additive.txt') and py(log, 'area_titles.py', f'{X}/area_titles.txt'))
+          and py(log, 'additive.py', f'{X}/additive.txt') and py(log, 'area_titles.py', f'{X}/area_titles.txt')
+          and py(log, 'tk_blend.py', f'{X}/tk_blend.txt'))
     if not ok: return False
     cp(f'{T}/data/gg_statues.txt', f'{X}/gg_statues.txt')
     cp(lookup('music_cues.txt'), f'{X}/music_cues.txt')
@@ -670,6 +671,37 @@ def step_journal(log):
         pairs += [(f'{R}/gfx/journal/{n}', f'{RH}/gfx/journal/{n}') for n in os.listdir(f'{R}/gfx/journal')]
         for a, b in pairs:
             if not (os.path.exists(b) and os.path.samefile(a, b)): cp(a, b)
+    return True
+
+
+def step_map(log):
+    """update: the map's drawings and pins again, with the map markers' art (gfx/markers.spr, new in v1.2.8); the HD build
+    uses the same files"""
+    if not (stage('the map') and py(log, 'build_map.py', R)): return False
+    if os.path.isdir(f'{RH}/gfx') and os.path.isdir(f'{RH}/text'):
+        for a, b in ((f'{R}/gfx/map.spr', f'{RH}/gfx/map.spr'), (f'{R}/gfx/markers.spr', f'{RH}/gfx/markers.spr'),
+                     (f'{R}/text/map.txt', f'{RH}/text/map.txt')):
+            if not (os.path.exists(b) and os.path.samefile(a, b)): cp(a, b)
+    return True
+
+
+def step_tkblend(log):
+    """update: which tk2d sprites add light (romfs/text/tk_blend.txt, new in v1.2.8: the focus lines, the spells' and bosses'
+    bursts, splashes); the HD build reads the same file"""
+    if not (stage('sprites that add light') and py(log, 'tk_blend.py', f'{R}/text/tk_blend.txt')): return False
+    s, t = f'{R}/text/tk_blend.txt', f'{RH}/text/tk_blend.txt'
+    if os.path.isdir(f'{RH}/text') and not (os.path.exists(t) and os.path.samefile(s, t)): cp(s, t)
+    return True
+
+
+def step_porttext(log):
+    """update: the port's own lines in every language again (romfs/text/<lang>/_port.txt: a new option's name); the HD
+    build reads the same files"""
+    if not (stage("the port's own text") and py(log, 'port_text.py', f'{R}/text')): return False
+    if os.path.isdir(f'{RH}/text'):
+        for d in os.listdir(f'{R}/text'):
+            s, t = f'{R}/text/{d}/_port.txt', f'{RH}/text/{d}/_port.txt'
+            if os.path.isfile(s) and os.path.isdir(f'{RH}/text/{d}') and not (os.path.exists(t) and os.path.samefile(s, t)): cp(s, t)
     return True
 
 

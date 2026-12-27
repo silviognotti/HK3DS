@@ -448,6 +448,31 @@ bool uo_first_solid_aabb(UObj *o, float *x0, float *y0, float *x1, float *y1) {
 
 /* ---------------- sprite animator (tk2dSpriteAnimator) ---------------- */
 #define SETOF(o) ((SpriteSet *)uo_set_of(o))
+// tk2d sprites on a brightening material (romfs:/text/tk_blend.txt, tools/tk_blend.py): animation clips "lib8:Clip" and
+// still sprites "tk:coll8:id". tk2d gives the renderer each sprite's own material, so these add light whatever object
+// shows them (the Knight's focus lines, Vengeful Spirit, Soul Master's and the Desolate Dive's bursts, Uumuu's zaps,
+// splashes): blended as ordinary sprites, their black backgrounds came out as dark smoke and black squares
+static char **tkBright; static int nTkBright = -1;
+static int cmp_str(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
+static bool tk_bright(const char *name) {
+    if (nTkBright < 0) {
+        nTkBright = 0; FILE *f = fopen("romfs:/text/tk_blend.txt", "rb");
+        if (f) { char ln[96]; int cap = 0;
+            while (fgets(ln, sizeof ln, f)) { ln[strcspn(ln, "\r\n")] = 0; ln[31] = 0; if (!ln[0]) continue;    // (as long as a sheet's names)
+                if (nTkBright == cap) { cap = cap ? cap * 2 : 256; tkBright = realloc(tkBright, cap * sizeof *tkBright); }
+                tkBright[nTkBright++] = strdup(ln); }
+            fclose(f); qsort(tkBright, nTkBright, sizeof *tkBright, cmp_str); }
+    }
+    return name && nTkBright > 0 && bsearch(&name, tkBright, nTkBright, sizeof *tkBright, cmp_str);
+}
+static bool obj_bright(UObj *o) {        // the clip it plays (checked again when the clip changes), else its still sprite
+    if (o->an.has && o->an.clip >= 0) {
+        if (o->brClip != o->an.clip + 1) { const SpriteSet *ss = SETOF(o); o->brClip = (short)(o->an.clip + 1);
+            o->brAdd = ss && o->an.clip < ss->nanims && tk_bright(ss->anims[o->an.clip].name); }
+        return o->brAdd;
+    }
+    return o->sr.tk && o->sr.bright;
+}
 int uo_anim_clip(UObj *o, const char *clip) {
     SpriteSet *ss = SETOF(o);
     if (!o->an.has || !clip || !ss) return -1;
@@ -814,6 +839,7 @@ static void setup_comp(UObj *o, JVal *c) {
             snprintf(o->sr.coll, sizeof o->sr.coll, "%.8s", jstr(jget(c, "coll"), ""));
             char nm[40]; snprintf(nm, sizeof nm, "tk:%.8s:%d", jstr(jget(c, "coll"), ""), jint(jget(c, "id"), 0));
             o->sr.frame = SETOF(o) ? spr_named(SETOF(o), nm) : -1;
+            o->sr.bright = tk_bright(nm);
         }
     } else if (!strcmp(k, "tmp")) {
         o->tmp.has = true; o->tmp.en = jbool(jget(c, "en"), true);
@@ -1239,7 +1265,8 @@ bool uo_load_room(const char *room) {
     char add[48];
     if (additive_scene(room, add, sizeof add)) {
         curBank = 2;
-        if (load_bank(2, add) && instantiate(2 * TMPL_BANK, true, 0, 0, 0, &tree, &n)) { keep_tree(tree); start_tree(tree, n); hk_log("  %s loaded (%d objects)", add, n); }
+        if (load_bank(2, add)) { extern void particles_load_scene(const char *); particles_load_scene(add); }
+        if (banks[2].root && instantiate(2 * TMPL_BANK, true, 0, 0, 0, &tree, &n)) { keep_tree(tree); start_tree(tree, n); hk_log("  %s loaded (%d objects)", add, n); }
         else hk_log("  %s FAILED to load", add);
         curBank = 0;
     }
@@ -1798,8 +1825,10 @@ void uo_late_update(float dt) {
 static float sx_of(float x) { return (x - g_camx) * PPU + TOP_W / 2; }
 static float sy_of(float y) { return (g_camy - y) * PPU + TOP_H / 2; }
 
+static float obj_z(UObj *o);
 static bool drawable(UObj *o) {
     if (!o->used || o->destroyed || o->pseudo || !uo_active(o)) return false;
+    { extern bool g_lowFx; if (g_lowFx && o->bank == 0 && !o->hud && obj_z(o) > 3.0f) return false; }    // Fewer Effects: no far background objects
     if (o->an.has) return o->mr;
     if (o->sr.has && o->sr.en && o->sr.frame >= 0) return !(o->sr.tk && o->mrSet && !o->mr);
     return o->tmp.has && o->tmp.en && o->tmp.text && o->tmp.text[0];
@@ -1840,31 +1869,27 @@ static void draw_obj_(UObj *o, float x, float y, float k);
 static float drawLight;      // the Knight's light on the object being drawn (draw_obj): added in a second, additive pass
 static float lightRGB[3];    // what each unit of it adds (game_herolight_rgb: the game's linear light blend)
 static bool lightPass;       // drawing that pass: the sprite's shape in lightRGB at drawLight, added
-// The light at the four corners of a sprite as citro2d draws it (corner 0 at the pivot plus the frame's offset, the
-// quad as wide and tall as the frame on screen): added with those alphas, the light falls off across a big sprite as it does
-// in the game, rather than lighting all of it by what falls on its middle. The Crossroads statues by the stag station
-// lit up from their heads to the ground as the Knight came near (issue #42)
-static void light_corners(const SpriteSet *ss, int fr, float x, float y, float sx, float sy, float k, const UObj *o, float *a4) {
+// The Knight's light across a sprite as citro2d draws it (corner 0 at the pivot plus the frame's offset, the quad as wide
+// and tall as the frame on screen), worked out at the corners of n x n pieces: a big sprite is lit where his glow falls
+// on it, as in the game, rather than all of it by what falls on its middle (the Crossroads statues by the stag station
+// lit up from their heads to the ground as he came near, issue #42). One quad lit by its four corners left a light that
+// peaks inside it dark, with the seam of its two triangles across it (focus and soul totems: jagged, oddly lit scenery),
+// so a sprite is cut into pieces about a unit across (up to 6 x 6)
+#define LIGHT_MAXN 6
+static int light_grid(const SpriteSet *ss, int fr, float x, float y, float sx, float sy, float k, const UObj *o, float *a) {
     extern float game_herolight_at(float, float);
     const Frame *f = &ss->frames[fr];
     float L = sx >= 0 ? f->ox * sx : -(f->ox + f->w) * -sx, T = sy >= 0 ? f->oy * sy : -(f->oy + f->h) * -sy;
     float W = fabsf(f->w * sx), H = fabsf(f->h * sy);      // (citro2d draws |w| x |h| and flips the texture instead)
-    float px[4] = { x + L, x + L + W, x + L, x + L + W }, py[4] = { y + T, y + T, y + T + H, y + T + H };
     float u = PPU * (k > 0 ? k : 1);
-    for (int i = 0; i < 4; i++) a4[i] = game_herolight_at(o->wx + (px[i] - x) / u, o->wy - (py[i] - y) / u);
-    // the console draws the quad as two triangles, each blending its own three corners: a light that peaks inside a big
-    // sprite (the Knight in front of it, his light growing as he focuses or gains soul) left its middle dark, and corners
-    // that don't lie on one slope showed the triangles' seam across it (reported as jagged, oddly lit scenery). A peak
-    // inside lights the sprite by its middle, as before v1.2.6; otherwise the corners are put on one plane (no seam)
-    float mx = fmaxf(fmaxf(a4[0], a4[1]), fmaxf(a4[2], a4[3]));
-    float ac = game_herolight_at(o->wx + ((px[0] + px[3]) / 2 - x) / u, o->wy - ((py[0] + py[3]) / 2 - y) / u);
-    if (ac > mx + 0.02f) { for (int i = 0; i < 4; i++) a4[i] = ac; }
-    else { float t = (a4[0] + a4[3] - a4[1] - a4[2]) / 4; a4[0] -= t; a4[3] -= t; a4[1] += t; a4[2] += t;
-           for (int i = 0; i < 4; i++) if (a4[i] < 0) a4[i] = 0; }
+    int n = (int)ceilf(fmaxf(W, H) / u / 1.2f); if (n < 1) n = 1; if (n > LIGHT_MAXN) n = LIGHT_MAXN;
+    for (int j = 0; j <= n; j++) for (int i = 0; i <= n; i++)
+        a[j * (n + 1) + i] = game_herolight_at(o->wx + (L + W * i / n) / u, o->wy - (T + H * j / n) / u);
 #ifdef __HOST__
-    if (getenv("HK_LIGHTLOG")) fprintf(stderr, "[light4 f%d] %s corners %.2f %.2f %.2f %.2f (centre %.2f) w=(%.1f,%.1f) tl=(%.1f,%.1f) br=(%.1f,%.1f)\n", uo_frame, o->name, a4[0], a4[1], a4[2], a4[3], drawLight, o->wx, o->wy,
-                                       o->wx + (px[0] - x) / u, o->wy - (py[0] - y) / u, o->wx + (px[3] - x) / u, o->wy - (py[3] - y) / u);
+    if (getenv("HK_LIGHTLOG")) fprintf(stderr, "[light4 f%d] %s %dx%d corners %.2f %.2f %.2f %.2f (centre %.2f) w=(%.1f,%.1f)\n", uo_frame, o->name, n, n,
+                                       a[0], a[n], a[n * (n + 1)], a[(n + 1) * (n + 1) - 1], drawLight, o->wx, o->wy);
 #endif
+    return n;
 }
 static float obj_z(UObj *o);
 static void draw_obj(UObj *o, float x, float y, float k) {
@@ -1879,14 +1904,15 @@ static void draw_obj(UObj *o, float x, float y, float k) {
     // Objects just behind the Knight's light (z +0.035 to +0.8; further back they're drawn before it and it lies over
     // them) are lit by it as in the game: the light that falls on their middle, added over their pixels
     drawLight = 0;
-    if (!o->additive && !o->hud && o->bank != 1) {
+    bool add = o->additive || obj_bright(o);
+    if (!add && !o->hud && o->bank != 1) {
         float z = obj_z(o);
         if (z > 0.035f && z < 0.8f) {
             extern float game_herolight_at(float, float); extern void game_herolight_rgb(float *);
             uo_world(o); drawLight = game_herolight_at(o->wx, o->wy); game_herolight_rgb(lightRGB);
         }
     }
-    if (o->additive) { gfx_additive(true); draw_obj_(o, x, y, k); gfx_additive(false); }
+    if (add) { gfx_additive(true); draw_obj_(o, x, y, k); gfx_additive(false); }
     else draw_obj_(o, x, y, k);
 #ifdef __HOST__
     if (drawLight > 0.02f && getenv("HK_LIGHTLOG")) fprintf(stderr, "[light f%d] %s z=%.2f light=%.2f\n", uo_frame, o->name, obj_z(o), drawLight);
@@ -1928,8 +1954,9 @@ static void draw_obj_(UObj *o, float x, float y, float k) {      // k: screen sc
         float r = o->tintR, g = o->tintG, b = o->tintB, al = o->tintA;
         if (o->sr.has) { r *= o->sr.r; g *= o->sr.g; b *= o->sr.b; al *= o->sr.a; }
         if (o->sr.lit && !o->hud) { r *= uo_ambient[0]; g *= uo_ambient[1]; b *= uo_ambient[2]; }
-        if (lightPass) { float a4[4]; light_corners(ss, gf, x, y, scx, scy, k, o, a4); for (int i = 0; i < 4; i++) a4[i] *= al;
-                         spr_draw_solid4(ss, gf, x, y, scx, scy, o->wrz, lightRGB[0], lightRGB[1], lightRGB[2], a4); }
+        if (lightPass) { float la[(LIGHT_MAXN + 1) * (LIGHT_MAXN + 1)]; int n = light_grid(ss, gf, x, y, scx, scy, k, o, la);
+                         for (int i = 0; i < (n + 1) * (n + 1); i++) la[i] *= al;
+                         spr_draw_solid_grid(ss, gf, x, y, scx, scy, o->wrz, lightRGB[0], lightRGB[1], lightRGB[2], n, la); }
         else spr_draw_col(ss, gf, x, y, scx, scy, o->wrz, r, g, b, al, o->flash > 0 ? 0.75f : 0);
         if (o->geoDraw && !lightPass) { extern void comps_geo_bug_draw(UObj *, float, float, float); comps_geo_bug_draw(o, x, y, PPU * k); }
     } else if (o->sr.has && o->sr.en && o->sr.frame >= 0 && !o->sr.cutout) {
@@ -1939,9 +1966,9 @@ static void draw_obj_(UObj *o, float x, float y, float k) {      // k: screen sc
         if (o->overlay) a *= 0.35f;
         float r = o->sr.r * o->tintR, g = o->sr.g * o->tintG, b = o->sr.b * o->tintB;
         if (o->sr.lit && !o->hud) { r *= uo_ambient[0]; g *= uo_ambient[1]; b *= uo_ambient[2]; }
-        if (a > 0.01f && lightPass) { float a4[4], fsx = o->sr.fx ? -scx : scx, fsy = o->sr.fy ? -scy : scy;
-            light_corners(ss, o->sr.frame, x, y, fsx, fsy, k, o, a4); for (int i = 0; i < 4; i++) a4[i] *= a;
-            spr_draw_solid4(ss, o->sr.frame, x, y, fsx, fsy, o->wrz, lightRGB[0], lightRGB[1], lightRGB[2], a4); }
+        if (a > 0.01f && lightPass) { float la[(LIGHT_MAXN + 1) * (LIGHT_MAXN + 1)], fsx = o->sr.fx ? -scx : scx, fsy = o->sr.fy ? -scy : scy;
+            int n = light_grid(ss, o->sr.frame, x, y, fsx, fsy, k, o, la); for (int i = 0; i < (n + 1) * (n + 1); i++) la[i] *= a;
+            spr_draw_solid_grid(ss, o->sr.frame, x, y, fsx, fsy, o->wrz, lightRGB[0], lightRGB[1], lightRGB[2], n, la); }
         else if (a > 0.01f) spr_draw_col(ss, o->sr.frame, x, y, o->sr.fx ? -scx : scx, o->sr.fy ? -scy : scy, o->wrz, r, g, b, a, o->flash > 0 ? 0.75f : 0);
     }
     if (o->tmp.has && o->tmp.en && o->tmp.text && !lightPass) draw_tmp(o, x, y, 16 * k);

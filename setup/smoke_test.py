@@ -234,6 +234,9 @@ try:
     check('update 1.2.5 -> 1.2.6: the Resting Grounds monument room exported again', std == ['reobjects'] and hds == ['hd_reobjects'], f'{std} {hds}')
     full, std, hds = S.update_steps('1.2.6', '1.2.7')
     check('update 1.2.6 -> 1.2.7: the tram stations exported again (their floor)', std == ['reobjects'] and hds == ['hd_reobjects'], f'{std} {hds}')
+    full, std, hds = S.update_steps('1.2.7', '1.2.8')
+    check('update 1.2.7 -> 1.2.8: Uumuu\'s room exported again, the map with the markers\' art, the sprites that add light, the port\'s text',
+          std == ['reobjects', 'map', 'tkblend', 'porttext'] and hds == ['hd_reobjects'], f'{std} {hds}')
 except Exception as e:
     check('update steps', False, repr(e))
 

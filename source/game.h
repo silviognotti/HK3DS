@@ -11,6 +11,7 @@ extern Assets A;
 bool assets_load(void);
 const SpriteSet *game_icons(void);
 float game_room_w(void);
+const char *game_shade_room(void);     // the room the shade waits in, NULL without one
 float game_room_h(void);     // icons.spr (charms, inventory items)
 
 void game_new(void);

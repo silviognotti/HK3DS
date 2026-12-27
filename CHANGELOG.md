@@ -35,6 +35,28 @@ Everything in those rooms runs the game's own scripts (PlayMaker state machines 
 - **Music**: each room's music and ambience follow the game's music cues and music regions.
 - Glow and light sprites are drawn with additive blending, like in the game.
 
+## v1.2.8: map markers, Thorns of Agony, Uumuu, glowing effects, the Knight's light, Fewer Effects
+- **Uumuu's attacks show** (issue #65). The particles of a boss scene loaded with its room (and the Knight's own) were
+  drawn from the room's particle sheet, so they showed other textures' tiles: Uumuu's lightning came out as jellyfish
+  bubbles in dark squares (and, the likely cause, the black squares reported around Soul Master's dive). Each scene's particles now use their own
+  sheet. Uumuu's multi-zap attack, which found its zap patterns in the room by a tag, now shows too (updating exports
+  Uumuu's room again).
+- **Glowing effects glow** (the Knight's focus, spells, bursts, splashes). tk2d sprites drawn on a brightening
+  material (Screen, Linear Dodge, additive) were blended as ordinary sprites, so their black backgrounds came out as
+  dark smoke around a focusing Knight and as dark patches elsewhere. A new list (romfs/text/tk_blend.txt, made by
+  updating) says which ones add light.
+- **The Knight's light on big scenery** (issue #42, soul totems and focus). Big sprites are lit piece by piece where
+  his glow falls on them, so a statue no longer lights up from head to ground, and there's no diagonal seam.
+- **Thorns of Agony works**, **Spore Shroom heals fully**, **focus doesn't start inside a hit**, **the map fills in
+  the second drawing of big rooms**, **Iselda's map markers can be placed** (the button in the map's top right
+  corner), and **the shade shows on the map** (issue #64: fixes and the marker art contributed by
+  lightstarscharles-lab; updating builds the map again with the markers' art).
+- **Benches take Up from the Circle Pad** (issue #66), as plain doors now do too.
+- **Options > Fewer Effects** (issues #50, #55): fewer particles, no area particles (dust, spores) and no far
+  background objects, for an Old 3DS / 2DS or a crowded room. Off by default.
+- Regression suite: the Circle Pad on a bench, Thorns of Agony, a placed and saved map marker, Uumuu's multi-zap and
+  lightning.
+
 ## v1.2.7: Crystal Heart through exits, the Great Slash, pogo on crystals, the Dream Nail plaque, tram floors, lifts
 - **Crystal Heart carries on into the next room** (issue #59). A superdash through an exit now goes on in the next room,
   as in the game (it used to stop at every exit, dropping the Knight into the spikes on the way to Isma's Grove).

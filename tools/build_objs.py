@@ -550,6 +550,20 @@ def found_tags(tree):
     walk(tree.get('fsms')); walk(tree.get('prefabs'))
     return tags
 
+def additive_scene_tags(room, doc):
+    """Tags the scene loaded with the room (<room>_boss) looks the room's objects up by: Uumuu finds his multi-zap
+    patterns in Fungus3_archive_02 by the tag "Boss Attack" (FindGameObject withTag, then FindChild "Pattern 1/2").
+    Left out (plain grouping objects), the attack showed nothing (issue #65). The boss scene's FSM strings are matched
+    against the room's own tags."""
+    mine = {str(doc.go[g].get('m_TagString') or '') for g in doc.go} - COMMON_TAGS - {''}
+    out = set()
+    for s in (room + '_boss', room + '_boss_defeated'):
+        p = BR.scene_path(s) if mine else None
+        if not p: continue
+        txt = open(p, errors='ignore').read()
+        out |= {t for t in mine if re.search(r'value: ' + re.escape(t) + r'[ \t]*$', txt, re.M)}
+    return out
+
 # Waterfalls flip through their sprites with a Mecanim Animator. Baked into the room's art they stood still (issue #30):
 # they're run as objects instead, so their animation plays (their sprite clip: uanim.py). Only waterfalls: the game has
 # some 18,000 animated sprites (grass, lamp bugs, blobs...), more than the 3DS can run as objects
@@ -641,10 +655,15 @@ def export_room(room, out, force=()):
         if any(doc_is_ancestor(doc, r, a) for r in roots): continue
         add.add(a)
     tags = found_tags(tree)
-    if tags:
+    btags = set() if additive else additive_scene_tags(room, doc) - tags
+    if tags or btags:
         for g in doc.go:
-            if g in force or g in roots or g not in doc.go2tr or str(doc.go[g].get('m_TagString') or '') not in tags: continue
+            t = str(doc.go[g].get('m_TagString') or '')
+            if g in force or g in roots or g not in doc.go2tr or t not in tags | btags: continue
             if any(doc_is_ancestor(doc, r, g) for r in roots) or any(doc_is_ancestor(doc, r, g) for r in add): continue
+            # (by the boss scene's tags: only a grouping object over exported ones, like Uumuu's patterns; its grass
+            # and scenery stay baked)
+            if t not in tags and not any(doc_is_ancestor(doc, g, r) for r in roots): continue
             add.add(g)
     if add and not additive:
         print(room, 'adding looked-up objects:', sorted(str(doc.go[g]['m_Name']) for g in add))

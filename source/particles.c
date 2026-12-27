@@ -5,6 +5,7 @@
 #include "gfx.h"
 #include "json.h"
 #include "uo.h"
+#include "lang.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -44,7 +45,12 @@ typedef struct { float x, y, vx, vy, age, life, size, rot, rotv, grav, c[4], r[3
 #define MAX_EM 320
 static Emitter ems[MAX_EM]; static int nems;     // nems: slots in use up to here (object emitters free theirs)
 static Part *parts; static int nparts, cap;
-static SpriteSet roomSet, zoneSet, objSet;     // objSet: the room's object emitters (<room>_pto.spr)
+// the object emitters' sheets, one per object bank: 0 the room's (<room>_pto.spr), 1 the Knight's and the prefabs he spawns
+// (_Knight_pto.spr), 2 the scene loaded with the room (<room>_boss_pto.spr...). An emitter's frames are numbered in its own
+// bank's sheet: drawn from the room's, the Knight's and the boss scenes' particles showed other textures' tiles - black
+// squares when Soul Master dives, jellyfish bubbles in squares for Uumuu's lightning (issue #65)
+static SpriteSet roomSet, zoneSet, bankSet[3];
+#define objSet bankSet[0]
 static JArena zoneArena; static JVal *zoneRoot;
 static int zoneFirst = -1;            // emitters [zoneFirst..) are the area set (camera-relative)
 static float budgetScale = 1;
@@ -158,7 +164,8 @@ static void rebudget(void) {   // the steady count (rate x life, capped by its m
         for (int k = 0; k < m->nb; k++) n += (m->bmin[k] + m->bmax[k]) * 0.5f;
         want += n;
     }
-    budgetScale = want > budget() ? budget() / want : 1;
+    float B = budget() * (g_lowFx ? 0.4f : 1.0f);       // Fewer Effects (Options): fewer particles
+    budgetScale = want > B ? B / want : 1;
 }
 
 /* ---------------- emitting ---------------- */
@@ -241,7 +248,7 @@ static void reach(const Emitter *m, float *ex, float *ey) {    // how far the sh
     }
 }
 static bool near_view(Emitter *m, float camx, float camy) {
-    if (m->follow) return true;
+    if (m->follow) return !g_lowFx;          // the area's ambient set (dust, spores): none with Fewer Effects
     if (m->owned) {     // around its object (or where the object was)
         float hw = (TOP_W / 2) / (PPU * m->F) + 8, hh = (TOP_H / 2) / (PPU * m->F) + 8;
         return fabsf(m->ox - camx) < hw && fabsf(m->oy - camy) < hh;
@@ -264,7 +271,15 @@ void particles_init(void) {
 void particles_unload(void) {
     nems = 0; nparts = 0; zoneFirst = -1;
     if (roomSet.loaded) spr_free(&roomSet);
-    if (objSet.loaded) spr_free(&objSet);
+    if (bankSet[0].loaded) spr_free(&bankSet[0]);
+    if (bankSet[2].loaded) spr_free(&bankSet[2]);        // (the Knight's stays: his objects persist)
+}
+// the scene loaded with the room (object bank 2): its emitters' sheet, before its objects start
+void particles_load_scene(const char *scene) {
+    if (bankSet[2].loaded) spr_free(&bankSet[2]);
+    if (!parts || getenv("HK_NOPARTICLES")) return;
+    char path[96]; snprintf(path, sizeof path, "romfs:/rooms/%s_pto.spr", scene);
+    FILE *t = fopen(path, "rb"); if (t) { fclose(t); spr_load(&bankSet[2], path); }
 }
 
 static int zone_number(const char *room) {      // romfs/text/ptczones.txt: "<room> <zone>" (-2: no area particles)
@@ -349,8 +364,12 @@ static Emitter *comp_emitter(UObj *o, UComp *c) {
     if (!c->st) { c->st = malloc(sizeof(int)); *(int *)c->st = -1; }
     Emitter *m = handle_em(comp_handle(c));
     if (m) return m;
-    if (!parts || !objSet.loaded || getenv("HK_NOPARTICLES")) return NULL;
-    m = emitter_from(c->f, &objSet);
+    if (!parts || getenv("HK_NOPARTICLES")) return NULL;
+    int b = o->bank < 3 ? o->bank : 0;
+    if (b == 1 && !bankSet[1].loaded) {      // the Knight's: loaded with his first emitter, then kept
+        static bool tried; if (!tried) { tried = true; FILE *t = fopen("romfs:/rooms/_Knight_pto.spr", "rb"); if (t) { fclose(t); spr_load(&bankSet[1], "romfs:/rooms/_Knight_pto.spr"); } } }
+    if (!bankSet[b].loaded) return NULL;
+    m = emitter_from(c->f, &bankSet[b]);
     if (!m) return NULL;
     m->owned = true; m->owner = o; m->follow = false; m->world = jint(jget(c->f, "sim"), 0) == 1;
     memcpy(m->LA, m->A, sizeof m->LA); memcpy(m->LD, m->D, sizeof m->LD); memcpy(m->LR, m->R, sizeof m->LR);

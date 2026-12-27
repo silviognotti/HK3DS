@@ -108,6 +108,7 @@ static float freezeT;           // GameManager.FreezeMoment: everything but the 
 static float fixedAcc;          // 50 Hz physics accumulator
 static float KX, KY;            // interpolated Knight position for drawing
 static u32 keysDownCache;
+static bool up_pressed(void);      // Up on the D-pad or the Circle Pad, this frame (benches, doors)
 static bool nearDoor;
 static Room R;
 static bool roomLoaded;
@@ -184,6 +185,7 @@ static char areaMusic[32];
 static char curGate[32];
 // the Shade: left where the Knight died, holds the lost geo
 static bool hasShade; static char shadeRoom[32]; static float shadeX, shadeY; static int shadeGeo;
+const char *game_shade_room(void) { return hasShade ? shadeRoom : NULL; }      // (the map's shade pin)
 static bool shade_marker_closest(const char *room, float px, float py, float *sx, float *sy, int *special);
 typedef struct { bool active, dying, alert, blown; float x, y, vx, vy, t, flash, atk; int hp, facing, lastSwing; AnimPlayer anim, glow; } Shade;
 static Shade SH;
@@ -925,6 +927,7 @@ bool game_continue(void) {
             hk_log("save: %d vessel fragments taken, spare soul %d -> %d", n, had, pd_int("MPReserveMax"));
         }
     }
+    map_check_scenes();
     game_charm_update(); game_max_health();
     fade = 1; fadeTarget = 1; settling = true; settleFrames = settleCalm = 0; paused = false; transitioning = false;   // (black until the first room settles)
     char r2[32]; strncpy(r2, room, 31); r2[31] = 0;
@@ -1203,6 +1206,7 @@ void game_hero_dead(void) {
                        else if (!strcmp(game_map_zone(), "FINAL_BOSS")) { strcpy(shadeRoom, "Room_Final_Boss_Atrium"); shadeX = 219; shadeY = 10; }
                        else if (shade_marker_closest(R.id, P.x, P.y, &mx, &my, &sp)) { shadeX = mx; shadeY = my; }
                        pd_set_int("shadeSpecialType", sp);
+                       pd_set_str("shadeMapScene", map_last_scene());   // GameMap: a death in a house shows at the room outside
                        hk_log("shade: %s %.1f %.1f", shadeRoom, shadeX, shadeY);
                        soul_limiter(true); }     // Hero Death: StartSoulLimiter
     sfx_play("hero_death_v2", 1.0f);
@@ -1345,6 +1349,9 @@ static void map_game_input(u32 down, u32 held, circlePosition cp) {
 
 /* ---------------- player frame ---------------- */
 #define FOCUS_START_MP 33
+// sitting on a bench and going through a plain door: Up from either pad, as the Inspect prompts take it (issue #66: the
+// benches only took the D-pad)
+static bool up_pressed(void) { return (keysDownCache & KEY_DUP) || gin.upP; }
 static HeroInput map_input(u32 down, u32 held, u32 up, circlePosition cp) {
     HeroInput in; memset(&in, 0, sizeof in);
     float mx = 0, my = 0;
@@ -1867,7 +1874,7 @@ static void update_entities(float dt) {
                 break;
             case EK_BENCH:
                 { UObj *rb = uo_find("RestBench"); if (rb && !uo_active(rb)) break; }     // switched off (issue #49)
-                if (touch && P.onGround && !P.sitting && (keysDownCache & KEY_DUP) && !P.c.attacking && P.state != AS_NO_INPUT) {
+                if (touch && P.onGround && !P.sitting && up_pressed() && !P.c.attacking && P.state != AS_NO_INPUT) {
                     hero_relinquish_control();
                     P.sitting = true; game_charm_update(); game_max_health(); hero_set_position(e->x, P.y);
                     pd_clear_prefix("pbs:");    // resting resets semi-persistent enemies
@@ -1919,7 +1926,7 @@ static void update_entities(float dt) {
                 if (!strncmp(e->name, "door", 4)) {           // doors: press Up to go in
                     if (uo_door_fsm(e->name)) break;           // the door's own Door Control FSM handles it
                     nearDoor = touch && e->target[0] && P.onGround;
-                    if (!(nearDoor && (keysDownCache & KEY_DUP))) break;
+                    if (!(nearDoor && up_pressed())) break;
                     s->state = 0;
                 }
                 if (touch && s->state == 0 && !e->target[0] && panTier && !strcmp(R.id, "GG_Spa") && strncmp(e->name, "door", 4) && !transitioning && !P.dead) {
@@ -2046,14 +2053,15 @@ int game_update(float dt, u32 down, u32 held, u32 up, circlePosition cp) {
                 else { for (int i = 0; i < BIND_COUNT; i++) g_bind[i] = 0; settings_save(); }
                 sfx_play("begin_button", 0.7f);
             }
-            if (down & KEY_B) { pausePage = 1; pauseSel = 4; pausePtrT = 0; sfx_play("button", 0.6f); }
+            if (down & KEY_B) { pausePage = 1; pauseSel = 5; pausePtrT = 0; sfx_play("button", 0.6f); }
             if (down & KEY_START) { paused = false; pausePage = 0; }
         } else {
-            if (down & (KEY_DUP | KEY_DDOWN)) { pauseSel = (pauseSel + ((down & KEY_DUP) ? 4 : 1)) % 5; pausePtrT = 0; sfx_play("button", 0.6f); }
-            if (pauseSel == 4 && (down & KEY_A)) { pausePage = 2; pauseSel = 0; pausePtrT = 0; bindWait = false; sfx_play("begin_button", 0.8f); return 0; }
-            if (pauseSel < 4 && (down & (KEY_DLEFT | KEY_DRIGHT | (pauseSel >= 2 ? KEY_A : 0)))) {
+            if (down & (KEY_DUP | KEY_DDOWN)) { pauseSel = (pauseSel + ((down & KEY_DUP) ? 5 : 1)) % 6; pausePtrT = 0; sfx_play("button", 0.6f); }
+            if (pauseSel == 5 && (down & KEY_A)) { pausePage = 2; pauseSel = 0; pausePtrT = 0; bindWait = false; sfx_play("begin_button", 0.8f); return 0; }
+            if (pauseSel < 5 && (down & (KEY_DLEFT | KEY_DRIGHT | (pauseSel >= 2 ? KEY_A : 0)))) {
                 if (pauseSel == 2) { lang_set((g_lang + ((down & KEY_DLEFT) ? LANG_COUNT - 1 : 1)) % LANG_COUNT); ach_reload(); }      // Language (Left: back)
                 else if (pauseSel == 3) g_hints = !g_hints;                                     // Button Hints
+                else if (pauseSel == 4) g_lowFx = !g_lowFx;                                     // Fewer Effects
                 else {
                     float d = (down & KEY_DLEFT) ? -0.1f : 0.1f; float *v = pauseSel == 0 ? &g_musicVolume : &g_sfxVolume;
                     *v += d; if (*v < 0) *v = 0; if (*v > 1) *v = 1;
@@ -2610,11 +2618,12 @@ void game_draw_top(void) {
             snprintf(b, sizeof b, "%s  %d", lang_get_or_key("AUDIO_SOUND_VOL", "MainMenu"), (int)roundf(g_sfxVolume * 10));
             snprintf(c, sizeof c, "%s  %s", lang_get_or_key("GAME_LANGUAGE", "MainMenu"), lang_name(g_lang));
             snprintf(d, sizeof d, "%s  %s", TR("Button Hints"), lang_get_or_key(g_hints ? "MOH_ON" : "MOH_OFF", "MainMenu"));
-            const char *oi[5] = { a, b, c, d, lang_get_or_key("CTRL_REMAP", "MainMenu") };
+            char e[64]; snprintf(e, sizeof e, "%s  %s", TR("Fewer Effects"), lang_get_or_key(g_lowFx ? "MOH_ON" : "MOH_OFF", "MainMenu"));
+            const char *oi[6] = { a, b, c, d, e, lang_get_or_key("CTRL_REMAP", "MainMenu") };
             if (pausePage == 2) {          // Remap Controls
                 static const char *nk[BIND_COUNT] = { "BUTTON_JUMP", "BUTTON_ATTACK", "BUTTON_CAST", "BUTTON_DASH", "BUTTON_DREAM_NAIL",
                                                       "BUTTON_QCAST", "BUTTON_SUPER_DASH", "BUTTON_MAP", "BUTTON_INVENTORY" };
-                font_draw_centered(&A.fontMenu, oi[4], TOP_W / 2, 18, 1, wc);
+                font_draw_centered(&A.fontMenu, oi[5], TOP_W / 2, 18, 1, wc);
                 for (int i = 0; i <= BIND_COUNT; i++) {
                     float y = 46 + i * 16; bool sel = i == pauseSel;
                     u32 col = sel ? wc : C2D_Color32f(0.75f, 0.75f, 0.8f, pa);
@@ -2631,8 +2640,8 @@ void game_draw_top(void) {
                 goto pause_drawn;
             }
             font_draw_centered(&A.fontMenu, lang_get_or_key("PAUSE_OPTIONS", "MainMenu"), TOP_W / 2, 40, 1, wc);
-            for (int i = 0; i < 5; i++) {
-                float y = 72 + i * 24;
+            for (int i = 0; i < 6; i++) {
+                float y = 66 + i * 22;
                 font_draw_centered(&A.fontMenu, oi[i], TOP_W / 2, y, 1, wc);
                 if (i == pauseSel) menu_draw_pointers(TOP_W / 2, y + A.fontMenu.lineh / 2, font_width(&A.fontMenu, oi[i]) / 2, pausePtrT);
             }
@@ -2659,9 +2668,10 @@ void game_draw_bottom(void) {
         { const char *zn = lang_get(R.title, "Map Zones"); char zb[48]; snprintf(zb, sizeof zb, "%s", zn ? zn : (map_area_name()[0] ? map_area_name() : R.title));
           if (map_world_view()) snprintf(zb, sizeof zb, "%s", TR("Hallownest"));
           for (char *p = zb; *p; p++) if (p[0] == '\\' && p[1] == 'n') { p[0] = ' '; memmove(p + 1, p + 2, strlen(p + 2) + 1); }
-          font_draw_centered(&A.fontMenu, zb, BOT_W / 2, 6, 1, C2D_Color32(230, 230, 230, 255)); }
-        if (g_hints) { const char *t = map_world_view() ? TR("Tap: this area   - / +: zoom   drag: move") : TR("Tap the map: all of Hallownest");
-            font_draw_centered(&A.fontText, t, BOT_W / 2, 21, font_fit(&A.fontText, t, BOT_W - 16, 0.7f), C2D_Color32(120, 120, 130, 255)); }
+          if (!map_marking()) font_draw_centered(&A.fontMenu, zb, BOT_W / 2, 6, map_has_markers() ? font_fit(&A.fontMenu, zb, BOT_W - 76, 1) : 1, C2D_Color32(230, 230, 230, 255));
+          else { const char *t = g_lang == LANG_FR ? "Marqueurs" : "Markers"; font_draw(&A.fontMenu, t, 10, 6, font_fit(&A.fontMenu, t, 130, 1), C2D_Color32(230, 230, 230, 255)); } }   // (the tray takes the title's right side)
+        if (g_hints && !map_marking()) { const char *t = map_world_view() ? TR("Tap: this area   - / +: zoom   drag: move") : TR("Tap the map: all of Hallownest");
+            font_draw_centered(&A.fontText, t, BOT_W / 2, 21, font_fit(&A.fontText, t, BOT_W - (map_has_markers() ? 76 : 16), 0.7f), C2D_Color32(120, 120, 130, 255)); }
     }
     if (0 && roomLoaded && R.hasMap) {
         float sc = fminf(300.0f / R.w, 150.0f / R.h);

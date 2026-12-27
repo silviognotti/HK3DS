@@ -31,6 +31,7 @@ PORT = [
      "Влево/вправо: изменить    B: назад"),
     ("Button Hints", "Ayuda de botones", "Aide des boutons", "Tastenhinweise", "Suggerimenti tasti", "Dicas de botões",
      "Подсказки кнопок"),
+    ("Fewer Effects", "Menos efectos", "Moins d'effets", "Weniger Effekte", "Meno effetti", "Menos efeitos", "Меньше эффектов"),
     # in game
     ("Up: Enter", "Arriba: entrar", "Haut : entrer", "Hinauf: eintreten", "Su: entra", "Cima: entrar", "Вверх: войти"),
     ("B Jump  Y Nail  A Focus/Cast  R Dash  X Dream Nail",
