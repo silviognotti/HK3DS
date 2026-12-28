@@ -74,8 +74,11 @@ static inline bool ndspChnIsPlaying(int c) { (void)c; return false; }
 // file path remap (romfs:/ -> ./romfs/, sdmc:/ -> ./sdmc/)
 FILE *host_fopen(const char *p, const char *m);
 int host_mkdir(const char *p, int mode);
+#include <dirent.h>
+DIR *host_opendir(const char *p);
 #define fopen host_fopen
 #define mkdir host_mkdir
+#define opendir host_opendir
 
 // APT hooks (no-ops on the host)
 typedef enum { APTHOOK_ONSUSPEND = 0, APTHOOK_ONRESTORE, APTHOOK_ONSLEEP, APTHOOK_ONWAKEUP, APTHOOK_ONEXIT, APTHOOK_COUNT } APT_HookType;

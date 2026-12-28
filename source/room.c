@@ -7,6 +7,8 @@ int hk_zlib_uncompress(void *out, unsigned int *outLen, const void *src, unsigne
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <dirent.h>
+#include <strings.h>
 #include "ext/tinf.h"
 
 #define RD(T, p) ({ T _v; memcpy(&_v, p, sizeof(T)); p += sizeof(T); _v; })
@@ -380,6 +382,25 @@ static void build_minimap(Room *r) {
 }
 
 static bool file_there(const char *p) { FILE *f = fopen(p, "rb"); if (f) fclose(f); return f != NULL; }
+
+// a scene's name as its files are stored. Unity loads scenes by name whatever their case, and the game's scripts don't
+// always match the file: the Dreamers send the Knight to "Dream_NailCollection", stored as Dream_Nailcollection. The
+// console's romfs goes by case, so the room didn't load and the screen stayed black (issues #68, #70)
+const char *room_resolve(const char *id, char *out, size_t n) {
+    char path[128];
+    if (!id || !id[0]) return id;
+    snprintf(path, sizeof path, "romfs:/rooms/%s.room", id);
+    if (file_there(path)) return id;
+    DIR *d = opendir("romfs:/rooms");
+    if (!d) return id;
+    size_t L = strlen(id); struct dirent *e; const char *r = id;
+    while ((e = readdir(d)))
+        if (strlen(e->d_name) == L + 5 && !strcasecmp(e->d_name + L, ".room") && !strncasecmp(e->d_name, id, L)) {
+            snprintf(out, n, "%.*s", (int)L, e->d_name); r = out; break; }
+    closedir(d);
+    if (r != id) hk_log("room %s is stored as %s", id, r);
+    return r;
+}
 
 bool room_load(Room *r, const char *id) {
     memset(r, 0, sizeof(*r));

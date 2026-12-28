@@ -643,5 +643,10 @@ run uumuu "Fungus3_archive_02 52 104" "1500:" HK_GOD=1 HK_AUTOFIGHT=1 HK_DRAWLOG
 check "Uumuu's multi-zap shows" 'grep -q "^\[draw f[0-9]*\] Anim at" $W/uumuu/log'
 check "Uumuu's lightning drawn from its own scene's tiles" 'test "$(grep "^\[ptcdraw\] Pt Attack" $W/uumuu/log | grep -o "([0-9]*x[0-9]*)" | sort -u | wc -l)" = 1'
 
+# the Dreamers' plaque: the inscription, the Dreamers' scene, then the dream ("Dream_NailCollection", stored as
+# Dream_Nailcollection: a scene asked for in another case, #68 #70)
+run dreamers "RestingGrounds_04 55.9 6" "150:;2:UP;800:;2:A;400:;2:A;90:;2:A;90:;2:A;90:;2:A;90:;2:A;90:;2:A;90:;2:A;90:;2:A;90:;2:A;90:;2:A;90:;2:A;90:;2:A;90:;2:A;90:;2:A;90:;2:A;90:;2:A;90:;2:A;90:;2:A;90:;2:A;90:;2:A;90:;2:A;90:;2:A;90:;2:A;90:;2:A;90:;2:A;90:;2:A;90:;2:A;90:;2:A;90:;2:A;90:;2:A;90:;600:"
+check "the Dreamers take the Knight into the dream" 'grep -q "enter_room(Dream_Nailcollection, door_dreamReturn)" $W/dreamers/log && grep -q "room Dream_Nailcollection: objects ok" $W/dreamers/sdmc/3ds/hk3ds/log.txt'
+
 echo "$fails failed"; rm -rf "$W"
 exit $fails

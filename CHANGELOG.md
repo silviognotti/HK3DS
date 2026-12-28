@@ -35,7 +35,12 @@ Everything in those rooms runs the game's own scripts (PlayMaker state machines 
 - **Music**: each room's music and ambience follow the game's music cues and music regions.
 - Glow and light sprites are drawn with additive blending, like in the game.
 
-## v1.2.8: map markers, Thorns of Agony, Uumuu, glowing effects, the Knight's light, Fewer Effects
+## v1.2.8: the Dreamers' dream, map markers, Thorns of Agony, Uumuu, glowing effects, the Knight's light, Fewer Effects
+- **The Dreamers take the Knight into the dream** (issues #68, #70). After the Dreamers' plaque the game sends the
+  Knight to "Dream_NailCollection", but the room is stored as Dream_Nailcollection: the console goes by case, the room
+  didn't load, and the screen stayed black. Rooms are now found whatever the case of the name asked for.
+- **The Windows setup no longer asks PowerShell to bypass the execution policy** when it unzips without tar.exe
+  (it isn't needed for a command line, and antivirus heuristics count it against a program: issue #69).
 - **Uumuu's attacks show** (issue #65). The particles of a boss scene loaded with its room (and the Knight's own) were
   drawn from the room's particle sheet, so they showed other textures' tiles: Uumuu's lightning came out as jellyfish
   bubbles in dark squares (and, the likely cause, the black squares reported around Soul Master's dive). Each scene's particles now use their own
@@ -54,8 +59,8 @@ Everything in those rooms runs the game's own scripts (PlayMaker state machines 
 - **Benches take Up from the Circle Pad** (issue #66), as plain doors now do too.
 - **Options > Fewer Effects** (issues #50, #55): fewer particles, no area particles (dust, spores) and no far
   background objects, for an Old 3DS / 2DS or a crowded room. Off by default.
-- Regression suite: the Circle Pad on a bench, Thorns of Agony, a placed and saved map marker, Uumuu's multi-zap and
-  lightning.
+- Regression suite: the Dreamers' plaque into the dream, the Circle Pad on a bench, Thorns of Agony, a placed and
+  saved map marker, Uumuu's multi-zap and lightning.
 
 ## v1.2.7: Crystal Heart through exits, the Great Slash, pogo on crystals, the Dream Nail plaque, tram floors, lifts
 - **Crystal Heart carries on into the next room** (issue #59). A superdash through an exit now goes on in the next room,

@@ -666,6 +666,7 @@ static void place_at_gate(const char *gate) {
 }
 
 static void enter_room(const char *id, const char *gate) {
+    char rid[48]; id = room_resolve(id, rid, sizeof rid);         // (a scene asked for in another case)
     hk_log("enter %s (gate %s)", id, gate ? gate : "");
 #ifdef __HOST__
     { extern int host_rooms_entered; host_rooms_entered++; }

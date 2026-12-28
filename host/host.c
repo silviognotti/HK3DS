@@ -36,6 +36,14 @@ FILE *host_open_mapped(const char *p, const char *m) {
     if (!strncmp(p, "sdmc:/", 6)) { snprintf(buf, sizeof buf, "sdmc/%s", p + 6); return fopen(buf, m); }
     return fopen(p, m);
 }
+#undef opendir
+DIR *host_opendir(const char *p) {
+    char buf[512];
+    if (!strncmp(p, "romfs:/", 7)) { snprintf(buf, sizeof buf, "romfs/%s", p + 7); return opendir(buf); }
+    if (!strncmp(p, "sdmc:/", 6)) { snprintf(buf, sizeof buf, "sdmc/%s", p + 6); return opendir(buf); }
+    return opendir(p);
+}
+#define opendir host_opendir
 FILE *host_fopen(const char *p, const char *m) {
     // a data patch on the SD card (source/patch.c) takes the place of the romfs file
     extern bool hk_patch_path(const char *path, char *out, size_t size);

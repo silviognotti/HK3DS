@@ -54,6 +54,7 @@ typedef struct {
 } Room;
 
 bool room_load(Room *r, const char *id);
+const char *room_resolve(const char *id, char *out, size_t n);   // a scene name as its files are stored (any case)
 void room_free(Room *r);
 bool room_solid_tile(const Room *r, int x, int y);     // tile coords (1 unit)
 bool room_solid_cell(const Room *r, int cx, int cy);   // cell coords (1/res unit)

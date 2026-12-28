@@ -82,7 +82,9 @@ static int unzip(const wchar_t *zip, const wchar_t *dir) {
         swprintf(cmd, 4096, L"\"%ls\" -xf \"%ls\" -C \"%ls\"", tar, zip, dir);
         if (run(cmd, NULL) == 0) return 1;
     }
-    swprintf(cmd, 4096, L"powershell.exe -NoProfile -ExecutionPolicy Bypass -Command \"Expand-Archive -Force -LiteralPath '%ls' "
+    // (a -Command line runs under any execution policy: no "-ExecutionPolicy Bypass", which antivirus heuristics count
+    // against a program, issue #69)
+    swprintf(cmd, 4096, L"powershell.exe -NoProfile -Command \"Expand-Archive -Force -LiteralPath '%ls' "
              L"-DestinationPath '%ls'\"", zip, dir);
     return run(cmd, NULL) == 0;
 }
