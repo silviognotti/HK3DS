@@ -47,8 +47,12 @@ Everything in those rooms runs the game's own scripts (PlayMaker state machines 
   tells its script, so it comes loose and breaks, as in the game.
 - **The Mac setup finds the Mac game** (GOG's Hollow Knight.app, reported on Reddit). It only looked through Steam,
   then asked for a folder holding hollow_knight.exe, and dragging the app into Terminal didn't work either: the app
-  itself wasn't taken, and Terminal's backslashes before spaces weren't undone. It now looks in Applications, takes
-  the app or the folder it's in, and asks for the app on a Mac.
+  itself wasn't taken, and Terminal's backslashes before spaces weren't undone. It now looks in Applications (also
+  in a Hollow Knight folder there, where GOG puts it), takes the app or the folder it's in, and asks for the app on
+  a Mac.
+- **The Mac setup downloads with python.org's Python** (reported on Reddit: CERTIFICATE_VERIFY_FAILED). That Python
+  has no certificates until its "Install Certificates" step is run, so downloads from GitHub failed; they now go
+  through macOS's own curl when that happens.
 - **The Windows setup no longer asks PowerShell to bypass the execution policy** when it unzips without tar.exe
   (it isn't needed for a command line, and antivirus heuristics count it against a program: issue #69).
 - **Uumuu's attacks show** (issue #65). The particles of a boss scene loaded with its room (and the Knight's own) were

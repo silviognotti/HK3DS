@@ -157,33 +157,63 @@ def archive_ok(path, name=None):
         return False
 
 
+USE_CURL = False     # Python couldn't check certificates (python.org's Python on a Mac): downloads go through curl
+
+
+def cert_error(e):
+    """a download that failed because Python has no certificates to check the site's with: python.org's Python for
+    macOS brings none until its "Install Certificates" step has been run (CERTIFICATE_VERIFY_FAILED, unable to get
+    local issuer certificate; reported on Reddit)"""
+    import ssl
+    return isinstance(getattr(e, 'reason', e), ssl.SSLCertVerificationError) or 'CERTIFICATE_VERIFY_FAILED' in str(e)
+
+
+def fetch(url, tmp, what):
+    """url -> tmp, with a percentage on screen; (size the server gave or 0, bytes written). Through curl once Python
+    couldn't check certificates (macOS's curl uses the system's own)"""
+    if USE_CURL:
+        print(f'  {what}:')
+        subprocess.run(['curl', '-fL', '--retry', '2', '--progress-bar', '-A', 'HK3DS-Setup', '-o', tmp, url], check=True)
+        return 0, os.path.getsize(tmp)
+    req = urllib.request.Request(url, headers={'User-Agent': 'HK3DS-Setup'})
+    with urllib.request.urlopen(req, timeout=60) as r, open(tmp, 'wb') as f:
+        total = int(r.headers.get('Content-Length') or 0); done = 0; last = -1
+        while True:
+            b = r.read(1 << 20)
+            if not b: break
+            f.write(b); done += len(b)
+            pc = done * 100 // total if total else -1
+            if pc != last:
+                last = pc
+                print(f'\r  {what}: ' + (f'{pc}% of {total / 1e6:.0f} MB' if total else f'{done / 1e6:.0f} MB'),
+                      end='', flush=True)
+    print()
+    return total, done
+
+
 def download(url, dest, what, tries=3):
     """url -> dest, tried up to three times. Python doesn't notice a connection that closes early (it just ends the
     file), so the size is checked against the server's, and a .zip / .tar.xz is opened and checked whole."""
+    global USE_CURL
     tmp = dest + '.part'
-    req = urllib.request.Request(url, headers={'User-Agent': 'HK3DS-Setup'})
     err = ''
-    for attempt in range(1, tries + 1):
+    attempt = 0
+    while attempt < tries:
+        attempt += 1
         if attempt > 1:
             out(f'  {what}: {err}; trying again ({attempt} of {tries})')
             time.sleep(5 * (attempt - 1))
         try:
-            with urllib.request.urlopen(req, timeout=60) as r, open(tmp, 'wb') as f:
-                total = int(r.headers.get('Content-Length') or 0); done = 0; last = -1
-                while True:
-                    b = r.read(1 << 20)
-                    if not b: break
-                    f.write(b); done += len(b)
-                    pc = done * 100 // total if total else -1
-                    if pc != last:
-                        last = pc
-                        print(f'\r  {what}: ' + (f'{pc}% of {total / 1e6:.0f} MB' if total else f'{done / 1e6:.0f} MB'),
-                              end='', flush=True)
-            print()
+            total, done = fetch(url, tmp, what)
         except Exception as e:
             print()
             if os.path.exists(tmp): os.remove(tmp)
             err = f'could not download {url}: {e}'
+            if not USE_CURL and cert_error(e) and not IS_WIN and shutil.which('curl'):
+                out("  Python can't check the site's certificate (python.org's Python on a Mac needs its \"Install "
+                    "Certificates\" step): downloading with curl instead")
+                USE_CURL = True; attempt -= 1          # (not counted as a try)
+                continue
             if getattr(e, 'code', 0) == 404: break          # not there: trying again won't help
             continue
         if total and done != total:
@@ -387,8 +417,8 @@ def find_game():
         for top in ('/Applications', os.path.expanduser('~/Applications'), '/Applications/Games'):
             try: apps = sorted(os.listdir(top))
             except OSError: continue
-            for a in apps:
-                if a.lower().endswith('.app') and 'hollow' in a.lower() and data_folder(os.path.join(top, a)):
+            for a in apps:      # the app, or a folder holding it (GOG: /Applications/Hollow Knight/Hollow Knight.app)
+                if 'hollow' in a.lower() and data_folder(os.path.join(top, a)):
                     found.append(('Applications', os.path.join(top, a)))
     seen, res = set(), []
     for src, d in found:

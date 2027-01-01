@@ -163,6 +163,10 @@ check('data_folder from the folder holding the Mac app', S.data_folder(os.path.d
 if os.name != 'nt':
     check('data_folder from a path Terminal escaped', S.data_folder(app.replace(' ', '\\ ') + ' ') == appdata)
     check('clean_path undoes Terminal\'s escapes', S.clean_path(app.replace(' ', '\\ ')) == app)
+import ssl, urllib.error
+check('a missing certificate store is told apart (the Mac falls back to curl)',
+      S.cert_error(urllib.error.URLError(ssl.SSLCertVerificationError(1, 'certificate verify failed')))
+      and not S.cert_error(urllib.error.URLError('timed out')))
 st = os.path.join(tmp, 'Steam', 'Hollow Knight', 'hollow_knight.app', 'Contents', 'Resources', 'Data')
 os.makedirs(st); open(os.path.join(st, 'data.unity3d'), 'wb').close()
 check('data_folder from Steam\'s Mac folder', S.data_folder(os.path.join(tmp, 'Steam', 'Hollow Knight')) == st)
