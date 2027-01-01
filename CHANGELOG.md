@@ -35,10 +35,20 @@ Everything in those rooms runs the game's own scripts (PlayMaker state machines 
 - **Music**: each room's music and ambience follow the game's music cues and music regions.
 - Glow and light sprites are drawn with additive blending, like in the game.
 
-## v1.2.8: the Dreamers' dream, map markers, Thorns of Agony, Uumuu, glowing effects, the Knight's light, Fewer Effects
+## v1.2.8: the Dreamers' dream, map markers, Thorns of Agony, Uumuu, Hornet's barbs, glowing effects, Fewer Effects
 - **The Dreamers take the Knight into the dream** (issues #68, #70). After the Dreamers' plaque the game sends the
   Knight to "Dream_NailCollection", but the room is stored as Dream_Nailcollection: the console goes by case, the room
   didn't load, and the screen stayed black. Rooms are now found whatever the case of the name asked for.
+- **No invincibility after a Desolate Dive through an exit** (issue #71). A dive cut short by the room change went
+  through Spell Control's Reset Damage Mode, which the port didn't carry out (HeroController.ResetQuakeDamage), so the
+  Knight stayed immune to enemies until his next dive landed. Entering a room now also sets full damage again, as the
+  game does.
+- **Hornet's barbs can be knocked down** (issue #71, her second fight). The nail clinking off a barb (TinkEffect) now
+  tells its script, so it comes loose and breaks, as in the game.
+- **The Mac setup finds the Mac game** (GOG's Hollow Knight.app, reported on Reddit). It only looked through Steam,
+  then asked for a folder holding hollow_knight.exe, and dragging the app into Terminal didn't work either: the app
+  itself wasn't taken, and Terminal's backslashes before spaces weren't undone. It now looks in Applications, takes
+  the app or the folder it's in, and asks for the app on a Mac.
 - **The Windows setup no longer asks PowerShell to bypass the execution policy** when it unzips without tar.exe
   (it isn't needed for a command line, and antivirus heuristics count it against a program: issue #69).
 - **Uumuu's attacks show** (issue #65). The particles of a boss scene loaded with its room (and the Knight's own) were
@@ -59,8 +69,8 @@ Everything in those rooms runs the game's own scripts (PlayMaker state machines 
 - **Benches take Up from the Circle Pad** (issue #66), as plain doors now do too.
 - **Options > Fewer Effects** (issues #50, #55): fewer particles, no area particles (dust, spores) and no far
   background objects, for an Old 3DS / 2DS or a crowded room. Off by default.
-- Regression suite: the Dreamers' plaque into the dream, the Circle Pad on a bench, Thorns of Agony, a placed and
-  saved map marker, Uumuu's multi-zap and lightning.
+- Regression suite: the Dreamers' plaque into the dream, a cut-short dive, Hornet's barbs, the Circle Pad on a bench,
+  Thorns of Agony, a placed and saved map marker, Uumuu's multi-zap and lightning.
 
 ## v1.2.7: Crystal Heart through exits, the Great Slash, pogo on crystals, the Dream Nail plaque, tram floors, lifts
 - **Crystal Heart carries on into the next room** (issue #59). A superdash through an exit now goes on in the next room,

@@ -65,7 +65,9 @@ something goes wrong, `setup.log` in the build folder says what; attach it to an
 2. Download **HK3DS-Setup-Mac.command** from the [latest release](https://github.com/silviognotti/HK3DS/releases/latest),
    then in Terminal: `bash ~/Downloads/HK3DS-Setup-Mac.command`
 3. It asks the same questions and does the same as the Windows setup, keeping its files in
-   `~/Library/Application Support/HK3DS`. Then install the CIA with FBI.
+   `~/Library/Application Support/HK3DS`. It finds the Mac version of Hollow Knight from Steam, or from GOG in
+   Applications; otherwise drag the Hollow Knight app into the Terminal window when it asks. Then install the CIA
+   with FBI.
 
 ## Building it
 

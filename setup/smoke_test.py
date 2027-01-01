@@ -154,6 +154,18 @@ fake = os.path.join(tmp, 'Hollow Knight', 'hollow_knight_Data')
 os.makedirs(fake); open(os.path.join(fake, 'globalgamemanagers'), 'wb').close()
 check('data_folder from the install folder', S.data_folder(os.path.dirname(fake)) == fake)
 check('data_folder from a dragged, quoted path', S.data_folder('"' + os.path.dirname(fake) + '"') == fake)
+# the Mac game: GOG's "Hollow Knight.app" (dragged in itself, or the folder it's in), Steam's hollow_knight.app, and the
+# backslashes Terminal puts before spaces in a dragged path
+app = os.path.join(tmp, 'Mac', 'Hollow Knight.app'); appdata = os.path.join(app, 'Contents', 'Resources', 'Data')
+os.makedirs(appdata); open(os.path.join(appdata, 'globalgamemanagers'), 'wb').close()
+check('data_folder from the Mac app', S.data_folder(app) == appdata)
+check('data_folder from the folder holding the Mac app', S.data_folder(os.path.dirname(app)) == appdata)
+if os.name != 'nt':
+    check('data_folder from a path Terminal escaped', S.data_folder(app.replace(' ', '\\ ') + ' ') == appdata)
+    check('clean_path undoes Terminal\'s escapes', S.clean_path(app.replace(' ', '\\ ')) == app)
+st = os.path.join(tmp, 'Steam', 'Hollow Knight', 'hollow_knight.app', 'Contents', 'Resources', 'Data')
+os.makedirs(st); open(os.path.join(st, 'data.unity3d'), 'wb').close()
+check('data_folder from Steam\'s Mac folder', S.data_folder(os.path.join(tmp, 'Steam', 'Hollow Knight')) == st)
 
 # 4b. download(): a file cut short, or a web page in place of a .zip, is caught and tried again, not used (issue #20)
 try:

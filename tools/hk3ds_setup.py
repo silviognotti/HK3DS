@@ -296,13 +296,29 @@ def assetripper():
 
 # ---------------------------------------------------------------------------------------------------------------
 # finding the game
+def clean_path(p):
+    """a path typed or dragged into the window: quotes around it (Windows, iTerm), and the backslashes macOS's Terminal
+    puts before spaces and other characters when a file is dragged in ("/Applications/Hollow\\ Knight.app")"""
+    p = (p or '').strip()
+    if len(p) > 1 and p[0] == p[-1] and p[0] in '"\'': p = p[1:-1]
+    if not IS_WIN: p = re.sub(r'\\(.)', r'\1', p)
+    return os.path.abspath(os.path.expanduser(p)) if p else ''
+
+
 def data_folder(game):
-    """the game's Unity data folder (hollow_knight_Data), from the install folder, the data folder itself or the exe"""
+    """the game's Unity data folder, from the install folder, the data folder itself, the exe, or on a Mac the app
+    (Hollow Knight.app: Contents/Resources/Data) or the folder it's in. GOG's Mac game is "Hollow Knight.app", Steam's
+    hollow_knight.app in a Hollow Knight folder"""
+    game = clean_path(game)
     if not game: return None
-    game = os.path.abspath(os.path.expanduser(game.strip().strip('"')))
     if os.path.isfile(game): game = os.path.dirname(game)
     cands = [game, os.path.join(game, 'hollow_knight_Data'), os.path.join(game, 'Hollow Knight_Data'),
-             os.path.join(game, 'hollow_knight.app', 'Contents', 'Resources', 'Data')]
+             os.path.join(game, 'Contents', 'Resources', 'Data')]
+    try:
+        cands += [os.path.join(game, a, 'Contents', 'Resources', 'Data') for a in sorted(os.listdir(game))
+                  if a.lower().endswith('.app') and 'hollow' in a.lower()]
+    except OSError:
+        pass
     for c in cands:
         if os.path.isfile(os.path.join(c, 'globalgamemanagers')) or os.path.isfile(os.path.join(c, 'data.unity3d')):
             return c
@@ -367,6 +383,13 @@ def find_game():
                 pass
         for d in (r'C:\GOG Games\Hollow Knight', r'C:\Program Files (x86)\GOG Galaxy\Games\Hollow Knight'):
             if data_folder(d): found.append(('GOG', d))
+    if IS_MAC:          # GOG (Galaxy or its installer) puts the app in Applications
+        for top in ('/Applications', os.path.expanduser('~/Applications'), '/Applications/Games'):
+            try: apps = sorted(os.listdir(top))
+            except OSError: continue
+            for a in apps:
+                if a.lower().endswith('.app') and 'hollow' in a.lower() and data_folder(os.path.join(top, a)):
+                    found.append(('Applications', os.path.join(top, a)))
     seen, res = set(), []
     for src, d in found:
         k = os.path.normcase(os.path.abspath(d))
@@ -377,7 +400,7 @@ def find_game():
 def choose_game(cfg):
     if ARGS.get('game'):
         if not data_folder(ARGS['game']): die(f"no Hollow Knight in {ARGS['game']} (there's no hollow_knight_Data in it)")
-        return os.path.abspath(ARGS['game'])
+        return clean_path(ARGS['game'])
     if cfg.get('game') and data_folder(cfg['game']):
         out(f"Hollow Knight: {cfg['game']}"); return cfg['game']
     found = find_game()
@@ -389,10 +412,13 @@ def choose_game(cfg):
         if a.isdigit() and 1 <= int(a) <= len(found): return found[int(a) - 1][1]
     out("Couldn't find Hollow Knight by itself (Steam and GOG installs are found automatically).")
     while True:
-        a = ask('Drag the Hollow Knight folder into this window (or type its path) and press Enter:')
+        if IS_MAC: a = ask('Drag Hollow Knight (the app, or the folder it\'s in) into this window and press Enter:')
+        else: a = ask('Drag the Hollow Knight folder into this window (or type its path) and press Enter:')
         if not a and ARGS.get('yes'): die('no Hollow Knight folder (--game)')
-        if data_folder(a): return os.path.abspath(a.strip().strip('"'))
-        out("  That isn't the Hollow Knight folder: it should hold hollow_knight.exe and hollow_knight_Data.")
+        if data_folder(a): return clean_path(a)
+        if IS_MAC: out("  That isn't Hollow Knight: drag the Hollow Knight app itself (in Applications for GOG; for Steam,"
+                       " Steam > Hollow Knight > Manage > Browse local files).")
+        else: out("  That isn't the Hollow Knight folder: it should hold hollow_knight.exe and hollow_knight_Data.")
 
 
 # ---------------------------------------------------------------------------------------------------------------

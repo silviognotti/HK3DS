@@ -1163,6 +1163,14 @@ int uo_nail_hits(float x0, float y0, float x1, float y1, int swing, float angle,
             o->lastSwing = swing;
             uo_set_event_sender(uo_slash_obj());
             uo_send_event(o, "TAKE DAMAGE");          // the nail's damages_enemy FSM
+            if (!hm && !br && o->layer == 11 && o->nfsm) {
+                // TinkEffect (exported as an empty script): the nail clinks off, and its script hears BLOCKED HIT. Hornet's
+                // barbs come loose that way; without it nothing knocked them down and they stayed for the rest of the
+                // fight (issue #71). Only for scripts that listen for it
+                if (!o->tdk) { o->tdk = 1; for (int k = 0; k < o->nfsm; k++) if (fsm_listens(o->fsm[k], "TAKE DAMAGE")) o->tdk = 2; }
+                bool bl = false; for (int k = 0; k < o->nfsm && !bl; k++) bl = fsm_listens(o->fsm[k], "BLOCKED HIT");
+                if (bl) { uo_send_event(o, "BLOCKED HIT"); sfx_play("sword_tink", 0.9f); game_shake(0.1f); }
+            }
             if (!hm && !br && o->layer == 11) {        // HitTaker.Hit goes up to two parents: the Mawlek's head hurts its body
                 UObj *q = o->parent;
                 for (int up = 0; q && up < 2; up++, q = q->parent) if (uo_comp(q, C_HEALTH) || comp2_is_responder(q)) break;

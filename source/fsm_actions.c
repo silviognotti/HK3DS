@@ -883,6 +883,9 @@ static void call_method(Fsm *f, UObj *target, const char *b, const char *m, MArg
         else if (!strcmp(m, "QuakeInvuln")) hero_quake_invuln();
         else if (!strcmp(m, "ResetAirMoves")) hero_reset_air_moves();
         else if (!strcmp(m, "SetDamageMode") || !strcmp(m, "SetDamageModeFSM")) hero_set_damage_mode(a0.i);
+        // a cancelled Desolate Dive (Spell Control's Reset Damage Mode, after LEAVING SCENE, FSM CANCEL or a hit): out of
+        // its hazards-only mode. Left out, the Knight stayed immune to enemies until his next dive landed (issue #71)
+        else if (!strcmp(m, "ResetQuakeDamage")) { extern void hero_reset_quake_damage(void); hero_reset_quake_damage(); }
         else if (!strcmp(m, "ResetHardLandingTimer")) hero_reset_hard_landing();
         else if (!strcmp(m, "CancelAttack")) hero_cancel_attack();
         else if (!strcmp(m, "IsSwimming")) hero_set_cstate("swimming", true);
